@@ -42,7 +42,7 @@ def make_client():
 class AssistanceOperation:
     """Shared batching, deadline and request budget. Providers supply body/request."""
 
-    provider = 'river'
+    provider = 'local'
     model = ''
 
     def __init__(self, enabled):
@@ -93,12 +93,30 @@ class AssistanceOperation:
         return result
 
 
+class LocalOperation(AssistanceOperation):
+    """No external provider is configured: decisions stay empty and every
+    service keeps its local fallback. The slot remains for a future provider."""
+
+    provider = 'local'
+    model = ''
+
+    def fits(self, items):
+        return True
+
+    def body(self, items):
+        return items
+
+    async def request(self, body):
+        return {}
+
+    async def draft(self, system, prompt):
+        return None
+
+
 @asynccontextmanager
 async def assistance(session, user_id):
     await rate_limits.work(session, user_id)
-    # The text subclass only adds `draft()`; every choice path is unchanged.
-    from app.adapters.river import RiverTextOperation
-    op = RiverTextOperation(get_settings().assistance_enabled)
+    op = LocalOperation(get_settings().assistance_enabled)
     if not op.enabled:
         yield op
         return

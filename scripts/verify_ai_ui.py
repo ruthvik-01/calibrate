@@ -56,7 +56,7 @@ async def main(url, output):
         elif parsed.path == f"/api/resumes/{resume['id']}/suggestions":
             assert body == {'consent': True}
             data = {'resume_id': resume['id'], 'resume_checksum': resume['checksum'], 'profile_version': profile['version'],
-                'model': 'deepseek-ai/DeepSeek-V4.1-Flash', 'provider': 'river', 'status': 'complete', 'overflow': 0, 'unresolved': 0,
+                'model': '', 'provider': 'local', 'status': 'complete', 'overflow': 0, 'unresolved': 0,
                 'suggestions': [{'id': 'heading', 'heading': 'Toolbox', 'excerpt': 'Toolbox\nPython, SQL', 'section': 'skills',
                     'confidence': None, 'winner_probability': None, 'uncertain': True}], 'suggested_fields': {'skills': ['Python', 'SQL'], 'certifications': ['AI Source Certificate']}}
         elif parsed.path == prefix: data = app
@@ -84,7 +84,7 @@ async def main(url, output):
         await page.goto(url + '/profile')
         suggest = page.get_by_role('button', name='Interpret resume with AI', exact=True)
         assert await suggest.is_disabled()
-        assert 'No Google service is used.' in await page.locator('body').inner_text()
+        assert 'No external provider is configured.' in await page.locator('body').inner_text()
         assert await page.get_by_label('Application email (does not change login)', exact=True).input_value() == 'contact@example.com'
         assert await page.get_by_label('Professional summary', exact=False).input_value() == 'Source-backed summary.'
         consent = page.get_by_label('I agree to send these excerpts to the external AI service for this action.')

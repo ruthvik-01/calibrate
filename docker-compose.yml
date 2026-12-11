@@ -46,7 +46,6 @@ services:
       MODEL_LOCAL_FILES_ONLY: ${MODEL_LOCAL_FILES_ONLY:-true}
       BROWSER_AUTOMATION_ENABLED: ${BROWSER_AUTOMATION_ENABLED:-false}
       BROWSER_HEADLESS: ${BROWSER_HEADLESS:-true}
-      RIVER_API_KEY: ${RIVER_API_KEY:-}
       ASSISTANCE_ENABLED: ${ASSISTANCE_ENABLED:-false}
       ANONYMIZED_TELEMETRY: "false"
       WORKER_POLL_SECONDS: ${WORKER_POLL_SECONDS:-1}
@@ -84,7 +83,6 @@ services:
     environment:
       <<: *backend-environment
       # The ingestion/matching worker never calls the assistance provider.
-      RIVER_API_KEY: ""
       BROWSER_AUTOMATION_ENABLED: "false"
     volumes: *backend-volumes
     command: python -m app.workers.main

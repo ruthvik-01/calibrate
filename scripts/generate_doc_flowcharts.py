@@ -101,7 +101,7 @@ def create_system_workflow_diagram(output_path):
                                  facecolor="#FFFFFF", edgecolor="#334155", linewidth=1.2)
     ax.add_patch(b3_2)
     ax.text(50, 39, "Profile Mapping & Reuse", ha='center', va='center', fontsize=9, fontweight='bold', color="#0F172A")
-    ax.text(50, 34, "Auto-Populates Contacts\n'Answer Once' Bulk Sharing\nRiver AI Assistance", ha='center', va='center', fontsize=7.5, color="#64748B")
+    ax.text(50, 34, "Auto-Populates Contacts\n'Answer Once' Bulk Sharing\nAI Assistance", ha='center', va='center', fontsize=7.5, color="#64748B")
 
     b3_3 = patches.FancyBboxPatch((68, 30), 24, 13, boxstyle="round,pad=0.5",
                                  facecolor="#FFFFFF", edgecolor="#059669", linewidth=1.5)

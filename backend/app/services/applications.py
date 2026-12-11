@@ -485,7 +485,7 @@ async def draft(session, user_id, application_id, field_id, ai_draft=False):
     if ai_draft:
         text = await _ai_draft(session, user_id, field, profile, facts)
         if text:
-            value, method = text, "river-narrative-v1"
+            value, method = text, "ai-narrative-v1"
     if answer is None:
         answer = ApplicationAnswer(field_id=field.id)
         session.add(answer)
@@ -506,11 +506,7 @@ async def _ai_draft(session, user_id, field, profile, facts):
     sponsorship are never included, and the field label was already screened by
     the caller's `restricted` check.
     """
-    from app.adapters.river import RiverTextOperation
-    from app.core.config import get_settings
     async with assistance(session, user_id) as op:
-        if not isinstance(op, RiverTextOperation):
-            return None
         return await op.draft(
             "Write a short first-person draft answer to the employer's question using only "
             "the supplied facts. Do not invent employers, dates, degrees, certifications or "

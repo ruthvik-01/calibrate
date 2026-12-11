@@ -72,7 +72,7 @@ export function BulkApplications({
     if (
       !queue.length ||
       !window.confirm(
-        `${approval} ${bulkAiConsent ? "River will receive employer field labels and options for this batch, not your profile values." : "AI assistance is off for this batch."}`,
+        `${approval} ${bulkAiConsent ? "The AI assistance service will receive employer field labels and options for this batch, not your profile values." : "AI assistance is off for this batch."}`,
       )
     )
       return;
@@ -250,7 +250,7 @@ export function BulkApplications({
             onChange={(e) => setBulkAiConsent(e.target.checked)}
           />
           <span>
-            Use AI for unfamiliar employer fields in this batch (field labels/options sent to River; profile values stay local).
+            Use AI for unfamiliar employer fields in this batch (field labels/options sent to the AI assistance service; profile values stay local).
           </span>
         </label>
 

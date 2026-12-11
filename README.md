@@ -8,11 +8,11 @@ Browser assistance is experimental and disabled by default; final submission alw
 explicit approval. No employer workflow or human matching effectiveness is yet verified.
 
 ## AI interpretation and bulk applications
-Assistance uses River (`https://api.river.ai/v1`) with the pinned model
-`deepseek-ai/DeepSeek-V4.1-Flash`. The server-only key is read from `RIVER_API_KEY`
-in the process environment first, then the root `.env`. River states that requests
-and responses are not retained or used for training; that is not a DPA and not an
-account-specific guarantee. Model confidence is shown as unavailable.
+Assistance runs through a pluggable provider slot
+(`backend/app/adapters/assistance.py`). No external provider is configured — the
+River integration was removed — so assistance requests resolve to the local
+fallback and the UI reports `unavailable`. The consent model, opt-in flag
+(`ASSISTANCE_ENABLED`) and bounded-text contract are kept for a future provider.
 - Profile: opt into **Interpret resume with AI**, inspect source-backed proposals,
   accept them into the editor and save. PDF reading remains local; incomplete
   model sections retain local fallback. No Google service or automatic PDF transfer.
@@ -22,9 +22,9 @@ account-specific guarantee. Model confidence is shown as unavailable.
   holds, missing/unconfirmed facts, changed/expired snapshots and hosted/manual
   forms are skipped. Approval expires after 15 minutes; uncertain submissions do
   not retry. Hosted Ashby final submission/CAPTCHA remain manual.
-- Assistance is opt-in via `ASSISTANCE_ENABLED`; River is the only provider. Only
-  bounded resume excerpts and employer field labels leave the server — never PDF
-  bytes and never stored profile values. This is not real-company support or a
+- Assistance is opt-in via `ASSISTANCE_ENABLED`. If a provider is added, only
+  bounded resume excerpts and employer field labels would leave the server — never
+  PDF bytes and never stored profile values. This is not real-company support or a
   speed/accuracy benchmark.
 
 ## Repository layout

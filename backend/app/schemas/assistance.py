@@ -35,7 +35,7 @@ class ResumeSuggestions(BaseModel):
     resume_checksum: str
     profile_version: int
     model: str = ""
-    provider: str = "river"
+    provider: str = "local"
     status: str
     suggestions: list[HeadingSuggestion]
     suggested_fields: dict

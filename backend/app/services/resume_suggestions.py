@@ -68,7 +68,7 @@ async def suggest(session, user_id, resume_id):
         for c in candidates]
     suggestions, headings = [], {}
     async with assistance(session, user_id) as op:
-        combined = op.provider == 'river' and op.enabled
+        combined = op.enabled
         if combined:
             known_records = resume_interpretation.fact_candidates(source, {}, checksum)
             known = [record['item'] for record in known_records if record['item']]

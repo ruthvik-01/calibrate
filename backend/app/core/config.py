@@ -4,7 +4,7 @@ from functools import lru_cache
 from pathlib import Path
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
-from pydantic import Field, SecretStr, model_validator
+from pydantic import Field, model_validator
 
 
 class Settings(BaseSettings):
@@ -49,8 +49,6 @@ class Settings(BaseSettings):
     browser_headless: bool = True
     browser_executable_path: str | None = None
     browser_timeout_seconds: int = 90
-    river_api_key: SecretStr = Field(default=SecretStr(""), repr=False, exclude=True)
-    river_model: str = ""
     worker_poll_seconds: float = Field(default=1.0, ge=0.05, le=60)
     worker_lease_seconds: int = Field(default=60, ge=15, le=3600)
     rate_limits_enabled: bool = True

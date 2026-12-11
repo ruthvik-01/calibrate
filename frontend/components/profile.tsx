@@ -99,7 +99,7 @@ export function ProfileEditor({ onboarding = false }: { onboarding?: boolean }) 
         <button type="button" className="button primary" disabled={!file || busy} onClick={upload}>{busy ? "Extracting…" : "Upload resume"}</button>
       </div><p className="small muted" style={{ marginTop: 12 }}>Upload once. Your saved resume is reused in application preparation.</p></section>
     <section className="panel form-panel matte-surface"><h2>Optional resume assistance</h2>
-      <p className="muted">River can interpret sections, job titles, companies, degrees and project boundaries from your extracted resume text. Local parsing remains the fallback for incomplete or unavailable decisions. No Google service is used. This sends bounded section text and nearby excerpts through River to the pinned DeepSeek model. River states it does not retain requests or use them for training. Excerpts may contain personal information. Your PDF file is not sent.</p>
+      <p className="muted">AI assistance can interpret sections, job titles, companies, degrees and project boundaries from your extracted resume text. No external provider is configured, so these decisions fall back to local parsing and editing. If a provider is added, only bounded section text and nearby excerpts would leave the server; your PDF file is never sent.</p>
       {resume && <p className="small">Selected resume: {resume.original_filename}</p>}
       {dirty && <Notice>Save or discard your unsaved edits before requesting or accepting suggestions.</Notice>}
       {dirty && <button type="button" className="button secondary small" disabled={busy} onClick={() => { if (savedProfile) populate(savedProfile); }}>Discard unsaved edits</button>}

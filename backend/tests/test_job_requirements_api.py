@@ -2,7 +2,7 @@
 import pytest
 
 from app.core.config import get_settings
-from app.adapters import river
+from app.adapters import assistance
 from support import auth_headers, job_row, write_jobs_csv
 from app.services.job_ingestion import ingest_dataset
 
@@ -35,7 +35,6 @@ async def test_disabled_assistance_writes_nothing(client, session, dataset):
 
 async def test_stated_requirements_are_stored_and_unstated_ones_are_not(client, monkeypatch, dataset):
     monkeypatch.setattr(get_settings(), "assistance_enabled", True)
-    monkeypatch.setattr(river, "load_key", lambda: __import__("pydantic").SecretStr("synthetic"))
 
     async def evaluate(self, items):
         result = {}
@@ -49,7 +48,7 @@ async def test_stated_requirements_are_stored_and_unstated_ones_are_not(client, 
                                       "confidence": None, "winner_probability": None}
         return result
 
-    monkeypatch.setattr(river.RiverOperation, "evaluate", evaluate)
+    monkeypatch.setattr(assistance.LocalOperation, "evaluate", evaluate)
     headers = await auth_headers(client)
     data = (await client.post("/api/v1/jobs/requirements", headers=headers)).json()["data"]
     assert data["examined"] == 2
@@ -65,13 +64,12 @@ async def test_stated_requirements_are_stored_and_unstated_ones_are_not(client, 
 
 async def test_extraction_does_not_reprocess_a_posting(client, monkeypatch, dataset):
     monkeypatch.setattr(get_settings(), "assistance_enabled", True)
-    monkeypatch.setattr(river, "load_key", lambda: __import__("pydantic").SecretStr("synthetic"))
 
     async def evaluate(self, items):
         return {item["id"]: {"choice": "3-5" if item["id"].endswith(":years") else "bachelor",
                              "confidence": None, "winner_probability": None} for item in items}
 
-    monkeypatch.setattr(river.RiverOperation, "evaluate", evaluate)
+    monkeypatch.setattr(assistance.LocalOperation, "evaluate", evaluate)
     headers = await auth_headers(client)
     first = (await client.post("/api/v1/jobs/requirements", headers=headers)).json()["data"]
     second = (await client.post("/api/v1/jobs/requirements", headers=headers)).json()["data"]

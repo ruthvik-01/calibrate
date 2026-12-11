@@ -3,8 +3,7 @@ import json
 from datetime import date
 
 import pytest
-from pydantic import SecretStr
-from app.adapters import assistance, river
+from app.adapters import assistance
 from app.services import resume_interpretation
 from support import auth_headers, upload_resume
 
@@ -105,7 +104,6 @@ async def test_provider_cannot_supply_an_unoffered_role_or_invented_value():
 async def test_profile_change_during_interpretation_discards_all_proposals(client, make_pdf, monkeypatch):
     from app.core.config import get_settings
     monkeypatch.setattr(get_settings(), 'assistance_enabled', True)
-    monkeypatch.setattr(river, 'load_key', lambda: SecretStr('synthetic-test-only'))
     headers = await auth_headers(client)
     uploaded = (await upload_resume(client, headers, make_pdf(SOURCE))).json()['data']
     changed = False
@@ -126,7 +124,6 @@ async def test_profile_change_during_interpretation_discards_all_proposals(clien
 async def test_existing_consent_api_returns_source_facts_without_profile_mutation(client, make_pdf, monkeypatch):
     from app.core.config import get_settings
     monkeypatch.setattr(get_settings(), 'assistance_enabled', True)
-    monkeypatch.setattr(river, 'load_key', lambda: SecretStr('synthetic-test-only'))
     async def evaluate(self, items): return choices(items)
     monkeypatch.setattr(assistance.AssistanceOperation, 'evaluate', evaluate)
     headers = await auth_headers(client)

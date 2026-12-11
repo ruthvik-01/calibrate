@@ -417,7 +417,7 @@ async def test_factual_draft_requires_confirmation_and_does_not_answer_sensitive
 
 
 async def test_ai_draft_is_opt_in_and_falls_back_to_the_template(client, flow, monkeypatch):
-    from app.adapters import river
+    from app.adapters import assistance
     from app.core.config import get_settings
 
     headers, app, adapter = flow
@@ -438,19 +438,18 @@ async def test_ai_draft_is_opt_in_and_falls_back_to_the_template(client, flow, m
     async def forbidden(*args, **kwargs):
         raise AssertionError("Provider called without consent")
 
-    monkeypatch.setattr(river.RiverTextOperation, "draft", forbidden)
+    monkeypatch.setattr(assistance.LocalOperation, "draft", forbidden)
     assert (await client.post(path, headers=headers)).status_code == 200
 
     # With the flag and a configured provider, the drafted text is used.
     monkeypatch.setattr(get_settings(), "assistance_enabled", True)
-    monkeypatch.setattr(river, "load_key", lambda: __import__("pydantic").SecretStr("synthetic"))
     sent = {}
 
     async def draft(self, system, prompt):
         sent["prompt"] = prompt
         return "I build backend services in Python."
 
-    monkeypatch.setattr(river.RiverTextOperation, "draft", draft)
+    monkeypatch.setattr(assistance.LocalOperation, "draft", draft)
     response = await client.post(path, headers=headers, json={"ai_draft": True})
     assert response.status_code == 200, response.text
     field = next(f for f in response.json()["data"]["fields"] if f["id"] == narrative["id"])
@@ -465,7 +464,7 @@ async def test_ai_draft_is_opt_in_and_falls_back_to_the_template(client, flow, m
     async def unavailable(self, system, prompt):
         return None
 
-    monkeypatch.setattr(river.RiverTextOperation, "draft", unavailable)
+    monkeypatch.setattr(assistance.LocalOperation, "draft", unavailable)
     response = await client.post(path, headers=headers, json={"ai_draft": True})
     field = next(f for f in response.json()["data"]["fields"] if f["id"] == narrative["id"])
     assert field["value"] == "My profile lists skills in Python."

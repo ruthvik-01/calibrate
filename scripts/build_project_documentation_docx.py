@@ -420,7 +420,7 @@ def build_documentation():
         ("Stage 2 — Semantic Profile Generation: ", "Normalizes skills, experiences, projects, education, and contact metadata into a versioned, privacy-controlled PostgreSQL candidate profile."),
         ("Stage 3 — Job Catalog & Ingestion: ", "Deduplicates and imports tens of thousands of job opportunities (56,339 verified active jobs across 3,448 companies) with source-backed deadlines and platform metadata."),
         ("Stage 4 — Multi-Stage Hybrid Matching: ", "Combines lexical keyword matching, TF-IDF scoring, and 384-dimensional Sentence-BERT embeddings (all-MiniLM-L6-v2) to generate transparent, explainable match scores."),
-        ("Stage 5 — Adaptive Form Mapping & Assistance: ", "Inspects external application forms, maps canonical candidate attributes, and selectively queries a pinned DeepSeek model (via River) for ambiguous field intents."),
+        ("Stage 5 — Adaptive Form Mapping & Assistance: ", "Inspects external application forms, maps canonical candidate attributes, and selectively queries the assistance provider for ambiguous field intents (no provider is configured; local fallback applies)."),
         ("Stage 6 — Guarded Application Automation: ", "Fills validated ATS forms (Ashby-hosted v2) via Playwright Chromium, strictly governed by single-use cryptographic permits, checksum-verified PDF uploads, and explicit user approvals."),
         ("Stage 7 — Application Tracking & Answer Reuse: ", "Maintains full state machine lifecycles (created → ready_for_review → submitted) with cross-application answer reuse, bulk fill controls, and manual audit trails.")
     ]
@@ -584,7 +584,7 @@ def build_documentation():
         ("Horizontal Gap Detection: ", "Segments multi-column pages into independent column streams based on whitespace clustering."),
         ("Heading Normalization: ", "Collapses spaced headers and matches against 40+ semantic alias sets (Education, Experience, Projects, Skills)."),
         ("Entity Association: ", "Extracts date ranges (e.g., 'May 2022 - Aug 2023'), company names, and bulleted achievements without LLM latency."),
-        ("Privacy Boundary: ", "100% of text extraction occurs locally. Only opt-in bounded classifications and drafts use an external API (River).")
+        ("Privacy Boundary: ", "100% of text extraction occurs locally. Only opt-in bounded classifications and drafts would use an external provider; none is configured, so they stay local.")
     ]
     for b_title, b_desc in parser_pts:
         add_bullet_point(doc, b_desc, bold_prefix=b_title)
