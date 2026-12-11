@@ -414,3 +414,58 @@ async def test_factual_draft_requires_confirmation_and_does_not_answer_sensitive
     assert (await client.post(prefix + "/review", headers=headers)).status_code == 422
     sensitive = next(f for f in fields if f["field_key"] == "authorization")
     assert (await client.post(prefix + f"/fields/{sensitive['id']}/draft", headers=headers)).status_code == 422
+
+
+async def test_ai_draft_is_opt_in_and_falls_back_to_the_template(client, flow, monkeypatch):
+    from app.adapters import river
+    from app.core.config import get_settings
+
+    headers, app, adapter = flow
+    schema = copy.deepcopy(FORM)
+    schema["fields"].append({"field_key": "background", "label": "Describe your relevant experience",
+        "input_type": "textarea", "required": True, "source_locator": "#background", "options": []})
+
+    async def inspect(url):
+        return schema
+
+    adapter.inspect = inspect
+    prefix = await prepared(client, headers, app)
+    fields = (await client.get(prefix, headers=headers)).json()["data"]["fields"]
+    narrative = next(f for f in fields if f["field_key"] == "background")
+    path = prefix + f"/fields/{narrative['id']}/draft"
+
+    # Without the flag the provider is never touched.
+    async def forbidden(*args, **kwargs):
+        raise AssertionError("Provider called without consent")
+
+    monkeypatch.setattr(river.RiverTextOperation, "draft", forbidden)
+    assert (await client.post(path, headers=headers)).status_code == 200
+
+    # With the flag and a configured provider, the drafted text is used.
+    monkeypatch.setattr(get_settings(), "assistance_enabled", True)
+    monkeypatch.setattr(river, "load_key", lambda: __import__("pydantic").SecretStr("synthetic"))
+    sent = {}
+
+    async def draft(self, system, prompt):
+        sent["prompt"] = prompt
+        return "I build backend services in Python."
+
+    monkeypatch.setattr(river.RiverTextOperation, "draft", draft)
+    response = await client.post(path, headers=headers, json={"ai_draft": True})
+    assert response.status_code == 200, response.text
+    field = next(f for f in response.json()["data"]["fields"] if f["id"] == narrative["id"])
+    assert field["value"] == "I build backend services in Python."
+    assert field["value_source"] == "draft" and field["user_confirmed"] is False
+    # Only profile facts and the employer label leave the server.
+    assert "Describe your relevant experience" in sent["prompt"]
+    assert "Python" in sent["prompt"]
+    assert "@" not in sent["prompt"]
+
+    # A provider that declines keeps the deterministic template.
+    async def unavailable(self, system, prompt):
+        return None
+
+    monkeypatch.setattr(river.RiverTextOperation, "draft", unavailable)
+    response = await client.post(path, headers=headers, json={"ai_draft": True})
+    field = next(f for f in response.json()["data"]["fields"] if f["id"] == narrative["id"])
+    assert field["value"] == "My profile lists skills in Python."

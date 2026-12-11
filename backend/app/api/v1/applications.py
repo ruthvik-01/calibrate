@@ -18,7 +18,7 @@ from app.repositories import jobs as job_repo
 from app.models.job import Job
 from app.models.profile import Profile
 from app.ml.scoring import digest
-from app.schemas.application import AnswersRequest, ApplicationCapability, ApplicationCreate, ApplicationData, ApplicationPage, ApplicationPatch, ApplicationStatus, ApprovalRequest, Outcome, PreparationRequest
+from app.schemas.application import AnswersRequest, ApplicationCapability, ApplicationCreate, ApplicationData, ApplicationPage, ApplicationPatch, ApplicationStatus, ApprovalRequest, DraftRequest, Outcome, PreparationRequest
 from app.schemas.envelope import Envelope, envelope
 from app.services import applications as service
 
@@ -123,8 +123,10 @@ async def review(application_id: UUID, user_id: CurrentUserId, session: SessionD
 
 
 @router.post("/{application_id}/fields/{field_id}/draft", response_model=Envelope[ApplicationData])
-async def draft(application_id: UUID, field_id: UUID, user_id: CurrentUserId, session: SessionDep):
-    return envelope(await service.draft(session, user_id, application_id, field_id))
+async def draft(application_id: UUID, field_id: UUID, user_id: CurrentUserId, session: SessionDep,
+                payload: DraftRequest | None = None):
+    return envelope(await service.draft(session, user_id, application_id, field_id,
+        ai_draft=bool(payload and payload.ai_draft)))
 
 
 @router.post("/{application_id}/approve-submit", response_model=Envelope[ApplicationData])

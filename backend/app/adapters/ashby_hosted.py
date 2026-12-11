@@ -102,10 +102,11 @@ INSPECT_HOSTED = r"""metadata => {
       const source = '[data-field-path="' + CSS.escape(key) + '"]';
       const wrappers = [...document.querySelectorAll(source)].filter(visible);
       if (wrappers.length !== 1) return {error:'A hosted field is missing or ambiguous. Continue manually.'};
-      const wrapper = wrappers[0], label = wrapper.querySelector('label');
+      const wrapper = wrappers[0], label = wrapper.querySelector('label, legend');
       const controls = [...wrapper.querySelectorAll('input,select,textarea')];
       const control = controls.find(e => e.type === 'file' || visible(e));
-      const title = [label?.textContent, field.title, field.humanReadablePath].map(v=>v?.trim()).find(Boolean) || '';
+      const fallbackKeyTitle = key ? key.replace(/^_systemfield_/, '').replace(/[_-]+/g, ' ').trim() : '';
+      const title = [label?.textContent, field.title, field.humanReadablePath, control?.getAttribute('aria-label'), fallbackKeyTitle].map(v=>v?.trim()).find(Boolean) || '';
       if (!key || !title) return {error:'A hosted field has no stable identity or label.'};
       let kind = 'manual', type = field.type === 'LongText' ? 'textarea' : 'text', options = [];
       if (control && !field.isMany) {
@@ -188,12 +189,16 @@ async def fill(page, snapshot, resume):
         value = snapshot["answers"].get(field["field_key"])
         wrapper = page.locator(field["source_locator"])
         kind = field["control_kind"]
-        if kind == "boolean":
-            if value not in {"true", "false"}:
+        if (kind == "boolean"):
+            if isinstance(value, bool):
+                checked = value
+            elif isinstance(value, str) and value.strip().casefold() in {"true", "false", "yes", "no"}:
+                checked = value.strip().casefold() in {"true", "yes"}
+            else:
                 raise AppError("MISSING_REQUIRED_FIELD", "Confirm yes or no for this question.", 422)
             control = wrapper.locator('input[type="checkbox"]')
-            await control.set_checked(value == "true")
-            if await control.is_checked() != (value == "true"):
+            await control.set_checked(checked)
+            if await control.is_checked() != checked:
                 raise AppError("BROWSER_ACTION_FAILED", "A filled value differs from your reviewed answer.", 409)
             continue
         if kind == "manual":

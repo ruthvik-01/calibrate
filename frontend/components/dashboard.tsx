@@ -3,21 +3,26 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
-import type { MatchPage, Profile, Summary } from "@/lib/types";
+import type { MatchPage, Profile, ResumeMeta, Summary } from "@/lib/types";
 import { useSession } from "./session";
 import { Empty, JobCard, Loading, Notice, Workspace } from "./ui";
+import { FocusJourneyCard, type WorkflowStep } from "./workflow-guide";
 
 export function Dashboard() {
   const { user } = useSession();
-  const [data, setData] = useState<{ profile: Profile; summary: Summary } | null>(null);
+  const [data, setData] = useState<{ profile: Profile; summary: Summary; resume: ResumeMeta | null } | null>(null);
   const [matches, setMatches] = useState<MatchPage | null>(null);
   const [matchError, setMatchError] = useState("");
   const [error, setError] = useState("");
   useEffect(() => {
     if (!user) return;
     let active = true;
-    Promise.all([api<Profile>("/profiles/me"), api<Summary>("/applications/summary")])
-      .then(([profile, summary]) => { if (active) setData({ profile, summary }); })
+    Promise.all([
+      api<Profile>("/profiles/me"),
+      api<Summary>("/applications/summary"),
+      api<ResumeMeta | null>("/resumes/latest").catch(() => null),
+    ])
+      .then(([profile, summary, resume]) => { if (active) setData({ profile, summary, resume }); })
       .catch(error => { if (active) setError(error.message); });
     api<MatchPage>("/matches?limit=3").then(value => { if (active) setMatches(value); })
       .catch(error => { if (active) setMatchError(error.message); });
@@ -31,45 +36,73 @@ export function Dashboard() {
   const greetingName = data?.profile.full_name?.split(" ")[0] || user?.email.split("@")[0] || "There";
   const inProgress = s?.in_progress ?? 0;
   const total = s?.total ?? 0;
+  const hasResume = !!data?.resume;
+  const hasProfileDetails = !!(data?.profile.full_name && data.profile.skills.length > 0);
+  const step1Done = hasResume || hasProfileDetails;
+  const matchCount = matches?.total ?? 0;
+  const step2Done = matchCount > 0;
+  const step3Done = (s?.submitted ?? 0) > 0 && needsAttention === 0;
+  const step4Done = (s?.offers ?? 0) > 0;
+
+  const doneFlags = [step1Done, step2Done, step3Done, step4Done];
+  const firstPendingIdx = doneFlags.indexOf(false);
+  const statusFor = (idx: number): WorkflowStep["status"] =>
+    doneFlags[idx] ? "done" : firstPendingIdx === idx ? "current" : "upcoming";
+
+  const steps: WorkflowStep[] = [
+    {
+      id: "profile",
+      step: 1,
+      title: "Profile & resume",
+      detail: hasResume ? `${data?.profile.skills.length ?? 0} skills saved` : hasProfileDetails ? "Details saved (add PDF)" : "Upload PDF & confirm skills",
+      status: statusFor(0),
+      href: "/profile",
+    },
+    {
+      id: "matches",
+      step: 2,
+      title: "Match jobs",
+      detail: step2Done ? `${matchCount} matched roles` : "Rank jobs against your profile",
+      status: statusFor(1),
+      href: "/jobs?tab=matches",
+    },
+    {
+      id: "apply",
+      step: 3,
+      title: "Prepare & review",
+      detail: needsAttention > 0 ? `${needsAttention} waiting for answers` : inProgress > 0 ? `${inProgress} in progress` : step3Done ? `${s?.submitted ?? 0} submitted` : "Pick jobs & confirm fields",
+      status: statusFor(2),
+      href: needsAttention > 0 || inProgress > 0 ? "/applications" : "/jobs",
+    },
+    {
+      id: "track",
+      step: 4,
+      title: "Track & interviews",
+      detail: (s?.interviews ?? 0) > 0 ? `${s?.interviews} interviews · ${s?.offers ?? 0} offers` : "Log outcomes & follow-ups",
+      status: statusFor(3),
+      href: "/interviews",
+    },
+  ];
+
+  const actionLabel = [
+    "Set up profile",
+    "Match my profile",
+    needsAttention > 0 ? "Review applications" : inProgress > 0 ? "Open applications" : "Browse jobs",
+    "View interviews",
+  ][firstPendingIdx] ?? "Continue";
 
   return <Workspace>{error && <Notice kind="error">{error}</Notice>}{!data && !error ? <Loading /> : data && s && <>
     <section className="dashboard-hero minimal-hero">
       <div>
         <h1>{greetingName}, {inProgress > 0 ? `${inProgress} applications in progress` : total > 0 ? `${total} applications tracked` : "ready to find your next role"}</h1>
-        <p className="hero-copy">Check your next steps or explore new roles matching your profile.</p>
-        <div className="actions">
-          <Link className="button primary" href="/jobs">Browse jobs <span aria-hidden>↗</span></Link>
-          <Link className="link" href="/profile">Edit profile</Link>
-        </div>
+        <p className="hero-copy">Check your next steps or explore matching roles.</p>
       </div>
     </section>
 
-    {/* Next up: actionable hairline rows (MATTER.MD §7) */}
-    <section className="panel next-up-card" aria-label="Next up">
-      <div className="section-header-row">
-        <h2>Next up</h2>
-        <span className="small muted">{s.total} applied · {s.interviews} interviews · {s.offers} offers</span>
-      </div>
-      <ul className="minimal-list">
-        {needsAttention > 0 && (
-          <li className="row">
-            <span className="row-title">Applications needing review</span>
-            <Link className="row-meta" href="/applications"><strong>{needsAttention}</strong> pending ↗</Link>
-          </li>
-        )}
-        <li className="row">
-          <span className="row-title">Active applications</span>
-          <Link className="row-meta" href="/applications"><strong>{s.in_progress}</strong> in progress ↗</Link>
-        </li>
-        <li className="row">
-          <span className="row-title">New recommended matches</span>
-          <Link className="row-meta" href="/jobs"><strong>{matches?.total ?? 0}</strong> roles ↗</Link>
-        </li>
-      </ul>
-    </section>
+    <FocusJourneyCard steps={steps} actionLabel={actionLabel} />
 
     {/* Progressive disclosure for analytics (MATTER.MD §4.5 & §7) */}
-    <details className="more-panel panel">
+    <details className="more-panel panel matte-surface">
       <summary className="more-summary">
         <span>Application insights & daily trends</span>
         <span className="small muted">View charts</span>

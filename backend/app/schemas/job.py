@@ -42,6 +42,16 @@ class CompanySuggestions(BaseModel):
     total: int
 
 
+class LocationData(BaseModel):
+    location: str
+    count: int
+
+
+class LocationSuggestions(BaseModel):
+    locations: list[LocationData]
+    total: int
+
+
 class JobRefreshResult(BaseModel):
     """Outcome of one ingestion run.
 
@@ -55,3 +65,20 @@ class JobRefreshResult(BaseModel):
     unchanged: int
     rejected: int
     stored: int
+
+
+class RequirementExtractionResult(BaseModel):
+    """Outcome of one opt-in requirement-extraction pass.
+
+    `years_written` and `education_written` count postings whose stated
+    requirement was stored. `unresolved` counts postings the model declined or
+    could not answer; those keep their existing null columns.
+    """
+
+    examined: int
+    years_written: int
+    education_written: int
+    unresolved: int
+    status: str
+    provider: str | None = None
+    model: str | None = None

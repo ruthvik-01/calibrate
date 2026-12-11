@@ -42,7 +42,7 @@ def make_client():
 class AssistanceOperation:
     """Shared batching, deadline and request budget. Providers supply body/request."""
 
-    provider = 'openrouter'
+    provider = 'river'
     model = ''
 
     def __init__(self, enabled):
@@ -96,8 +96,9 @@ class AssistanceOperation:
 @asynccontextmanager
 async def assistance(session, user_id):
     await rate_limits.work(session, user_id)
-    from app.adapters.openrouter import OpenRouterOperation
-    op = OpenRouterOperation(get_settings().assistance_enabled)
+    # The text subclass only adds `draft()`; every choice path is unchanged.
+    from app.adapters.river import RiverTextOperation
+    op = RiverTextOperation(get_settings().assistance_enabled)
     if not op.enabled:
         yield op
         return

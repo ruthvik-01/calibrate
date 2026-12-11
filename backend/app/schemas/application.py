@@ -37,6 +37,12 @@ class PreparationRequest(BaseModel):
     ai_assist: bool = Field(default=False, strict=True)
 
 
+class DraftRequest(BaseModel):
+    """Separate opt-in: this is the only path that sends profile text out."""
+
+    ai_draft: bool = Field(default=False, strict=True)
+
+
 class AnswersRequest(BaseModel):
     answers: list[AnswerInput] = Field(min_length=1, max_length=100)
     expected_revision: int | None = Field(default=None, ge=1, strict=True)

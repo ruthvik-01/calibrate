@@ -23,6 +23,7 @@ Set-Location -LiteralPath $root
 . (Join-Path $PSScriptRoot 'use-d-drive.ps1')
 $settings = Get-Content -LiteralPath (Join-Path $native 'env.json') -Raw | ConvertFrom-Json
 foreach ($entry in $settings.PSObject.Properties) { [Environment]::SetEnvironmentVariable($entry.Name, [string]$entry.Value, 'Process') }
+if (-not $env:NODE_OPTIONS) { [Environment]::SetEnvironmentVariable('NODE_OPTIONS', '--max-old-space-size=192', 'Process') }
 if (-not (Test-Path -LiteralPath $build -PathType Leaf)) {
     if ($SkipBuild) { throw 'The frontend build is missing; run npm run build in frontend/.' }
     Push-Location (Join-Path $root 'frontend')

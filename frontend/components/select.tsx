@@ -1,5 +1,9 @@
 "use client";
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { GlassSelect } from "./liquid-glass/glass-select";
+import { useMobileGlass } from "@/lib/use-mobile-glass";
+
+const EMPTY_VALUE_SENTINEL = "__turio_empty__";
 
 export type SelectOption = { value: string; label: string; disabled?: boolean };
 
@@ -18,7 +22,41 @@ type MultiProps = BaseProps & { multiple: true; value: string[]; onChange: (valu
 export function Select(props: SingleProps | MultiProps) {
   const { options, placeholder = "Choose an answer", disabled = false, name, label, describedBy } = props;
   const multiple = props.multiple === true;
-  const current = multiple ? (props.value as string[]) : [props.value as string];
+  const { tempo } = useMobileGlass();
+
+  if (!multiple) {
+    const singleValue = props.value as string;
+    const mappedOptions = options.map(o => ({
+      value: o.value === "" ? EMPTY_VALUE_SENTINEL : o.value,
+      label: o.label,
+      disabled: o.disabled,
+    }));
+    const mappedValue = singleValue === "" && options.some(o => o.value === "")
+      ? EMPTY_VALUE_SENTINEL
+      : (singleValue || null);
+    return (
+      <span className="select w-full">
+        {name && <input type="hidden" name={name} value={singleValue} />}
+        <GlassSelect
+          label={label || placeholder}
+          showLabel={false}
+          ariaLabel={label || placeholder}
+          options={mappedOptions}
+          value={mappedValue}
+          onValueChange={next => {
+            const resolved = next === EMPTY_VALUE_SENTINEL || next === null ? "" : next;
+            props.onChange(resolved);
+          }}
+          placeholder={placeholder}
+          disabled={disabled}
+          tempo={tempo}
+          className="!w-full"
+        />
+      </span>
+    );
+  }
+
+  const current = props.value as string[];
   const id = useId();
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
@@ -86,7 +124,7 @@ export function Select(props: SingleProps | MultiProps) {
   }
 
   return <span className="select">
-    {name && <input type="hidden" name={name} value={multiple ? (props.value as string[]).join(",") : (props.value as string)} />}
+    {name && <input type="hidden" name={name} value={current.join(",")} />}
     <button ref={trigger} type="button" className="select-trigger" role="combobox" aria-haspopup="listbox"
       aria-expanded={open} aria-controls={`${id}-list`} aria-describedby={describedBy} aria-label={label}
       aria-activedescendant={open && active >= 0 ? `${id}-${active}` : undefined}

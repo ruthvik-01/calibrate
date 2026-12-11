@@ -1,6 +1,8 @@
 "use client";
 import { useEffect, useId, useRef, useState } from "react";
 import { api } from "@/lib/api";
+import { GlassLayer } from "./liquid-glass";
+import { GlassInput } from "./liquid-glass/glass-input";
 
 type Company = { company: string; slug: string };
 
@@ -41,12 +43,12 @@ export function CompanyFilter() {
     if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
   }}>
     <label htmlFor={id}>Company</label>
-    <input ref={input} id={id} role="combobox" aria-autocomplete="list" aria-expanded={open}
+    <GlassInput ref={input} id={id} size="lg" className="!w-full" clearable={false} role="combobox" aria-autocomplete="list" aria-expanded={open}
       aria-controls={`${id}-options`} aria-activedescendant={open && active >= 0 ? `${id}-option-${active}` : undefined}
       autoComplete="off" placeholder="Type a company name…" value={text}
       onFocus={() => setOpen(true)}
-      onChange={event => {
-        setText(event.target.value); setSelected(null); setOpen(true); setActive(-1); setSuggestions([]);
+      onValueChange={val => {
+        setText(val); setSelected(null); setOpen(true); setActive(-1); setSuggestions([]);
       }}
       onKeyDown={event => {
         if (event.key === "Escape") { setOpen(false); setActive(-1); }
@@ -60,7 +62,7 @@ export function CompanyFilter() {
         }
       }} />
     <input type="hidden" name="company" value={resolvedCompany} />
-    {open && <div className="company-suggestions">
+    {open && <div data-glass-host="" className="company-suggestions"><GlassLayer material="clear" tint={0.65} blur={10} />
       {!loading && !error && total > suggestions.length && <p className="small muted" role="status">Showing {suggestions.length} of {total.toLocaleString()} companies. Type a name to search the full catalog.</p>}
       <ul id={`${id}-options`} role="listbox" aria-label="Company suggestions">
         {suggestions.map((company, index) => <li key={company.slug} id={`${id}-option-${index}`} role="option"

@@ -7,7 +7,7 @@ from sqlalchemy import select
 from app.models.profile import Profile
 
 from app.core.errors import AppError
-from app.adapters.assistance import uncertain
+from app.adapters.assistance import assistance, uncertain
 from app.adapters.ashby_hosted import automatic_supported
 from app.core.time import utcnow
 from app.ml.scoring import digest
@@ -458,7 +458,7 @@ async def review(session, user_id, application_id, adapter):
     return await to_data(session, app)
 
 
-async def draft(session, user_id, application_id, field_id):
+async def draft(session, user_id, application_id, field_id, ai_draft=False):
     profile = await get_profile(session, user_id=user_id)
     app = await repo.owned(session, user_id, application_id, lock=True)
     ensure_editable(app)
@@ -479,16 +479,43 @@ async def draft(session, user_id, application_id, field_id):
             facts.append(f"My experience includes working as {experience.title} at {experience.company}.")
     if not facts:
         raise AppError("MISSING_REQUIRED_FIELD", "Add relevant skills or experience to your profile before drafting.", 422)
+    # Template first: it is the fallback when consent is absent or the provider
+    # is unavailable, so a draft always exists for the user to edit.
+    value, method = " ".join(facts), "profile-facts-template-v1"
+    if ai_draft:
+        text = await _ai_draft(session, user_id, field, profile, facts)
+        if text:
+            value, method = text, "river-narrative-v1"
     if answer is None:
         answer = ApplicationAnswer(field_id=field.id)
         session.add(answer)
-    answer.value = " ".join(facts)
+    answer.value = value
     answer.value_source, answer.user_confirmed = "draft", False
     invalidate(app)
     app.status = "needs_input"
-    repo.event(session, app, "draft_created", field_key=field.field_key, method="profile-facts-template-v1")
+    repo.event(session, app, "draft_created", field_key=field.field_key, method=method)
     await session.commit()
     return await to_data(session, app)
+
+
+async def _ai_draft(session, user_id, field, profile, facts):
+    """Bounded narrative draft. Returns None when the provider declines.
+
+    Only the facts the template already uses leave the server: skills and up to
+    two title/company pairs. Contact details, salary, work authorization and
+    sponsorship are never included, and the field label was already screened by
+    the caller's `restricted` check.
+    """
+    from app.adapters.river import RiverTextOperation
+    from app.core.config import get_settings
+    async with assistance(session, user_id) as op:
+        if not isinstance(op, RiverTextOperation):
+            return None
+        return await op.draft(
+            "Write a short first-person draft answer to the employer's question using only "
+            "the supplied facts. Do not invent employers, dates, degrees, certifications or "
+            "numbers. Two to four sentences, plain text, no markdown, no greeting.",
+            f"Employer question: {field.label}\n\nFacts:\n" + "\n".join(f"- {fact}" for fact in facts))
 
 
 async def approve(session, user_id, application_id, payload, request_key, adapter):

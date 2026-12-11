@@ -3,7 +3,7 @@
 from time import monotonic
 from uuid import UUID, uuid4
 
-from sqlalchemy import event, func, insert, select, update
+from sqlalchemy import JSON, event, func, insert, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import load_only
 
@@ -120,6 +120,19 @@ async def matching_jobs(session: AsyncSession) -> list[Job]:
     return list(result.scalars().all())
 
 
+async def missing_requirements(session: AsyncSession, limit: int) -> list[Job]:
+    """Eligible postings that have neither a stored years nor education requirement."""
+    # SQLAlchemy's JSON type stores a Python None as JSON 'null', not SQL NULL,
+    # so `IS NULL` alone would never match a freshly ingested row.
+    result = await session.execute(select(Job).options(load_only(
+        Job.id, Job.title, Job.company, Job.description,
+    )).where(eligible(),
+        (Job.experience_requirement.is_(None)) | (Job.experience_requirement == JSON.NULL),
+        (Job.required_education.is_(None)) | (Job.required_education == JSON.NULL),
+    ).order_by(Job.id).limit(limit))
+    return list(result.scalars().all())
+
+
 async def inventory_fingerprint(session: AsyncSession) -> str:
     global _fingerprint
     cached = _fingerprint
@@ -193,3 +206,33 @@ async def list_jobs(
             select(func.count()).select_from(Job).where(*filters))).scalar_one())
         return [], total
     return [row[0] for row in result], int(result[0][1])
+
+
+async def list_locations(
+    session: AsyncSession,
+    *,
+    query: str = "",
+    limit: int = 20,
+) -> tuple[list[tuple[str, int]], int]:
+    """Distinct job locations matching `query`, ordered by role count."""
+    filters = [
+        eligible(),
+        Job.location.is_not(None),
+        func.trim(Job.location) != "",
+    ]
+    term = query.strip()
+    if term:
+        filters.append(Job.location.ilike(f"%{term}%"))
+
+    rows_stmt = (
+        select(Job.location, func.count(Job.id).label("role_count"))
+        .where(*filters)
+        .group_by(Job.location)
+        .order_by(func.count(Job.id).desc(), Job.location.asc())
+        .limit(limit)
+    )
+    total_stmt = select(func.count(func.distinct(Job.location))).where(*filters)
+
+    rows = [(str(loc), int(cnt)) for loc, cnt in (await session.execute(rows_stmt)).all() if loc]
+    total = int((await session.execute(total_stmt)).scalar_one() or 0)
+    return rows, total

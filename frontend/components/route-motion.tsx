@@ -3,7 +3,7 @@ import NextLink from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, type ComponentProps, type ReactNode } from "react";
 
-const EASE = "cubic-bezier(.675,.15,.1,1)";
+const EASE = "cubic-bezier(0.22, 1, 0.36, 1)";
 const Navigation = createContext<((href: string, immediate?: boolean) => void) | null>(null);
 
 export function useImmediateNavigation() {
@@ -56,11 +56,11 @@ export function MotionProvider({ children }: { children: ReactNode }) {
     pending.current = true;
     const version = ++navigationVersion.current;
     const exit = root.animate(
-      [{ opacity: 1, transform: "translateY(0)" }, { opacity: 0, transform: "translateY(-10px)" }],
-      { duration: 240, easing: "cubic-bezier(0.25, 1, 0.5, 1)", fill: "forwards" }
+      [{ opacity: 1, transform: "translateY(0)" }, { opacity: 0, transform: "translateY(-6px)" }],
+      { duration: 180, easing: EASE, fill: "forwards" }
     );
     animations.current.add(exit);
-    await Promise.race([exit.finished.catch(() => {}), new Promise<void>(resolve => setTimeout(resolve, 260))]);
+    await Promise.race([exit.finished.catch(() => {}), new Promise<void>(resolve => setTimeout(resolve, 190))]);
     if (alive.current && version === navigationVersion.current) router.push(href);
   }, [router, cancel]);
 
@@ -89,22 +89,22 @@ export function MotionProvider({ children }: { children: ReactNode }) {
         entered = true;
         if (changed && path !== "/") {
           animate(root, [
-            { opacity: 0, transform: "translateY(18px)" },
-            { opacity: 1, transform: "translateY(0)" }
-          ], 520);
+            { opacity: 0, transform: "translateY(12px)", filter: "blur(3px)" },
+            { opacity: 1, transform: "translateY(0)", filter: "blur(0px)" }
+          ], 440);
         }
         animate(heading, [
-          { opacity: 0, transform: "translateY(14px)" },
+          { opacity: 0, transform: "translateY(10px)" },
           { opacity: 1, transform: "translateY(0)" }
-        ], 540, changed ? 40 : 0);
-        const actions = root.querySelector(".landing .actions, .auth-card");
-        if (actions) { seen.add(actions); animate(actions, [{ transform: "translateY(16px)", opacity: 0 }, { transform: "translateY(0)", opacity: 1 }], 540, 80); }
+        ], 440, changed ? 30 : 0);
+        const actions = root.querySelector(".landing .actions, .auth-card, .landing-steps-strip");
+        if (actions) { seen.add(actions); animate(actions, [{ transform: "translateY(12px)", opacity: 0 }, { transform: "translateY(0)", opacity: 1 }], 440, 70); }
       }
-      const panels = [...root.querySelectorAll("main > .panel, main > section.panel, main .job-card, .step-card, .next-up-card")].slice(0, 24);
+      const panels = [...root.querySelectorAll("main > .panel, main > section.panel, main .focus-journey-card, main .journey-rail, main .job-card, .step-card")].slice(0, 24);
       panels.forEach((panel, index) => {
         if (seen.has(panel)) return;
         seen.add(panel);
-        animate(panel, [{ transform: "translateY(12px)", opacity: 0 }, { transform: "translateY(0)", opacity: 1 }], 500, Math.min(index * 35 + 60, 280));
+        animate(panel, [{ transform: "translateY(10px)", opacity: 0 }, { transform: "translateY(0)", opacity: 1 }], 420, Math.min(index * 30 + 40, 220));
       });
     };
     reveal();

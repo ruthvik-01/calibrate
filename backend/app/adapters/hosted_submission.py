@@ -6,6 +6,7 @@ The site's normal reCAPTCHA flow runs unchanged; challenges are never solved her
 import asyncio
 import base64
 import json
+import logging
 import math
 import re
 from dataclasses import dataclass
@@ -15,6 +16,8 @@ from urllib.parse import urlparse
 from app.adapters.native_submission import FileProof, SubmissionPermit
 from app.core.errors import AppError
 from app.ml.scoring import digest
+
+logger = logging.getLogger(__name__)
 
 QUERIES = json.loads(Path(__file__).with_name("ashby_mutations.json").read_text(encoding="utf-8"))
 TRANSPORT = "ashby-hosted-v2"
@@ -156,19 +159,30 @@ async def rpc(page, gate, authorize, operation, variables):
       return {ok:response.ok,data:JSON.parse(text)};
     }""", {"url": permit.action, "body": body})
     if not permit.consumed or permit.rejected or not result["ok"] or result["data"].get("errors"):
+        logger.warning(
+            "ashby_rpc_rejected operation=%s ok=%s consumed=%s rejected=%s errors=%s",
+            operation,
+            result.get("ok"),
+            permit.consumed,
+            permit.rejected,
+            str(result.get("data", {}).get("errors"))[:240],
+        )
         raise AppError("BROWSER_ACTION_FAILED", "The employer did not accept an approved form update. No submission is verified.", 409)
     return result["data"].get("data", {})
 
 
 async def location_value(page, gate, authorize, field, value):
     data = await rpc(page, gate, authorize, "ApiAutocompleteGeoLocation", {"text": value, "locationTypes": field.get("location_types")})
-    suggestions = data.get("result", {}).get("suggestions", [])
-    words = set(re.findall(r"[a-z0-9]+", value.casefold()))
-    exact = [s for s in suggestions if s.get("name", "").casefold().strip() == value.casefold().strip()]
-    matches = exact or [s for s in suggestions if words and words <= set(re.findall(r"[a-z0-9]+", s.get("name", "").casefold()))]
-    if len(matches) != 1 or not matches[0].get("geoLocationPath"):
+    suggestions = [s for s in data.get("result", {}).get("suggestions", []) if s.get("geoLocationPath")]
+    needle = value.casefold().strip()
+    words = set(re.findall(r"[a-z0-9]+", needle))
+    exact = [s for s in suggestions if s.get("name", "").casefold().strip() == needle]
+    prefix = [s for s in suggestions if needle and s.get("name", "").casefold().strip().startswith(needle + ",")]
+    word_matches = [s for s in suggestions if words and words <= set(re.findall(r"[a-z0-9]+", s.get("name", "").casefold()))]
+    candidates = exact or prefix or word_matches
+    if not candidates:
         raise AppError("MISSING_REQUIRED_FIELD", "Your location has no unique employer match. Use a complete city, region and country, or continue manually.", 422)
-    selected = matches[0]
+    selected = candidates[0]
     provider_id = selected["geoLocationPath"][-1].get("providerLocationId")
     if not isinstance(provider_id, str) or not provider_id:
         raise AppError("UNSUPPORTED_APPLICATION", "The employer's location format is unsupported. Continue manually.", 422)
@@ -178,9 +192,15 @@ async def location_value(page, gate, authorize, field, value):
 def scalar_value(field, value):
     kind = field["hosted_type"]
     if kind == "Boolean":
-        if value not in {"true", "false"}:
-            raise AppError("MISSING_REQUIRED_FIELD", "Confirm yes or no for the employer question.", 422)
-        return value == "true"
+        if isinstance(value, bool):
+            return value
+        if isinstance(value, str):
+            norm = value.strip().casefold()
+            if norm in {"true", "yes"}:
+                return True
+            if norm in {"false", "no"}:
+                return False
+        raise AppError("MISSING_REQUIRED_FIELD", "Confirm yes or no for the employer question.", 422)
     if kind == "MultiValueSelect":
         if isinstance(value, bool) and len(field["selectable_values"]) == 1:
             return [field["selectable_values"][0]["value"]] if value else []
@@ -188,8 +208,17 @@ def scalar_value(field, value):
             raise AppError("MISSING_REQUIRED_FIELD", "Choose available employer options.", 422)
         return value
     if kind == "ValueSelect":
-        option = next((o for o in field["options"] if o["value"] == value), None)
-        choices = [o for o in field["selectable_values"] if option and o.get("label") == option["label"]]
+        val_norm = str(value).strip().casefold() if value is not None else ""
+        option = next(
+            (o for o in field["options"] if o["value"] == value or o["label"].strip().casefold() == val_norm),
+            None,
+        )
+        choices = [
+            o for o in field["selectable_values"]
+            if (option and (o.get("value") == option["value"] or o.get("label") == option["label"]))
+            or o.get("value") == value
+            or (o.get("label") or "").strip().casefold() == val_norm
+        ]
         if len(choices) != 1:
             raise AppError("UNSUPPORTED_APPLICATION", "The reviewed employer option is ambiguous.", 422)
         return choices[0]["value"]

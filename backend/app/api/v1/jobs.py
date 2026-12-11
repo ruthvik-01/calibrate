@@ -9,8 +9,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import CurrentUserId
 from app.core.db import get_session
 from app.schemas.envelope import Envelope, envelope
-from app.schemas.job import CompanySuggestions, JobData, JobPage, JobRefreshResult
+from app.schemas.job import CompanySuggestions, JobData, JobPage, JobRefreshResult, LocationSuggestions, RequirementExtractionResult
 from app.services import job_ingestion
+from app.services import job_requirements
 from app.services import jobs as job_service
 from app.services import rate_limits
 
@@ -55,6 +56,16 @@ async def company_suggestions(
     return envelope(await job_service.company_suggestions(q, limit))
 
 
+@router.get("/locations", response_model=Envelope[LocationSuggestions], summary="Search available job locations")
+async def location_suggestions(
+    user_id: CurrentUserId,
+    session: SessionDep,
+    q: Annotated[str, Query(max_length=255)] = "",
+    limit: Annotated[int, Query(ge=1, le=50)] = 20,
+) -> Envelope[LocationSuggestions]:
+    return envelope(await job_service.location_suggestions(session, q, limit))
+
+
 @router.get(
     "/{job_id}",
     response_model=Envelope[JobData],
@@ -89,3 +100,34 @@ async def refresh_jobs(
     await rate_limits.work(session, user_id)
     summary = await job_ingestion.ingest_dataset(session)
     return envelope(job_service.to_refresh_result(summary))
+
+
+@router.post(
+    "/requirements",
+    response_model=Envelope[RequirementExtractionResult],
+    summary="Extract stated experience and education requirements",
+)
+async def extract_requirements(
+    user_id: CurrentUserId,
+    session: SessionDep,
+    limit: Annotated[int, Query(ge=1, le=200, description="Postings to examine in this pass")] = 50,
+) -> Envelope[RequirementExtractionResult]:
+    """Opt-in pass over postings that have no stored requirement yet.
+
+    Only job-side text is sent: title, company and a description excerpt. No
+    profile data is involved, so the existing per-action consent model is
+    unchanged. A posting the model does not answer keeps its null columns rather
+    than receiving a guessed requirement.
+    """
+    await rate_limits.work(session, user_id)
+    jobs = await job_service.jobs_missing_requirements(session, limit)
+    years, education, metadata = await job_requirements.extract(session, user_id, jobs)
+    for job in jobs:
+        if job.id in years:
+            job.experience_requirement = years[job.id]
+        if job.id in education:
+            job.required_education = education[job.id]
+    await session.commit()
+    return envelope(RequirementExtractionResult(examined=len(jobs), years_written=len(years),
+        education_written=len(education), unresolved=metadata["unresolved"],
+        status=metadata["status"], provider=metadata["provider"], model=metadata["model"]))

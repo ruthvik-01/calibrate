@@ -56,7 +56,7 @@ async def main(url, output):
         elif parsed.path == f"/api/resumes/{resume['id']}/suggestions":
             assert body == {'consent': True}
             data = {'resume_id': resume['id'], 'resume_checksum': resume['checksum'], 'profile_version': profile['version'],
-                'model': 'dots-studio/dots-3-note-preview:free', 'provider': 'openrouter', 'status': 'complete', 'overflow': 0, 'unresolved': 0,
+                'model': 'deepseek-ai/DeepSeek-V4.1-Flash', 'provider': 'river', 'status': 'complete', 'overflow': 0, 'unresolved': 0,
                 'suggestions': [{'id': 'heading', 'heading': 'Toolbox', 'excerpt': 'Toolbox\nPython, SQL', 'section': 'skills',
                     'confidence': None, 'winner_probability': None, 'uncertain': True}], 'suggested_fields': {'skills': ['Python', 'SQL'], 'certifications': ['AI Source Certificate']}}
         elif parsed.path == prefix: data = app
@@ -131,7 +131,7 @@ async def main(url, output):
         await page.get_by_role('button', name='Edit saved answers', exact=True).click()
         await phone.fill('789'); assert not await confirm.is_checked()
         checks.append('AI confirmation remains explicit through edits and re-edits')
-        assert 'typesafe' not in (await page.locator('body').inner_text()).lower()
+        assert 'openrouter' not in (await page.locator('body').inner_text()).lower()
         ai = page.get_by_label('Use AI to suggest unfamiliar field mappings for this action.')
         apply = page.get_by_role('button', name='Apply with Agent', exact=True)
         previous = len(requests)

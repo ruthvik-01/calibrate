@@ -7,6 +7,7 @@ import type { Application, ApplicationPage, Field, Job } from "@/lib/types";
 import { useSession } from "./session";
 import { CompanyLogo, Empty, Loading, Notice, PageHeading, Pagination, Status, Workspace } from "./ui";
 import { Select } from "./select";
+import { WorkflowStepper, type WorkflowStep } from "./workflow-guide";
 
 import { BulkApplications } from "./bulk-applications";
 import { useBulkRun } from "./bulk-run";
@@ -34,12 +35,96 @@ export function Applications({ initialOutcome = "", interviews = false }: { init
       .then(value => { if (active) setData(value); }).catch(error => { if (active) setError(error.message); }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [user, offset, status, outcome, version]);
+  const allBulkSelected = bulkApps.length > 0 && bulkApps.every(app => !!selected[app.job.id]);
+  const toggleSelectAll = () => {
+    setSelected(values => {
+      const next = { ...values };
+      if (allBulkSelected) {
+        bulkApps.forEach(app => { delete next[app.job.id]; });
+      } else {
+        bulkApps.forEach(app => { next[app.job.id] = app.job; });
+      }
+      return next;
+    });
+  };
+
   return <Workspace><PageHeading eyebrow="" title={interviews ? "Interviews" : "Applications"} action={<Link className="button primary" href="/jobs">Browse jobs</Link>}>{interviews ? "View applications marked for interview and keep follow-up notes." : "Review your applications and update their status or outcome."}</PageHeading>
-    <div className="filters panel"><label>Application status<Select label="Application status" value={status} onChange={value => { setStatus(value); setOffset(0); }} placeholder="All statuses" options={[{ value: "", label: "All statuses" }, ...statuses.map(s => ({ value: s, label: s.replaceAll("_", " ") }))]} /></label>{!interviews && <label>Outcome<Select label="Outcome" value={outcome} onChange={value => { setOutcome(value); setOffset(0); }} placeholder="All outcomes" options={[{ value: "", label: "All outcomes" }, ...outcomes.map(s => ({ value: s, label: s.replaceAll("_", " ") }))]} /></label>}</div>
+    <div className="app-toolbar">
+      <div className="app-toolbar-meta">
+        {data ? <span>{data.total.toLocaleString()} {interviews ? "interview" : "application"}{data.total === 1 ? "" : "s"}</span> : null}
+        {!interviews && bulkApps.length > 0 && (
+          <button type="button" className="text-button small" disabled={bulkBusy} onClick={toggleSelectAll}>
+            {allBulkSelected ? "Clear selection" : "Select all"}
+          </button>
+        )}
+      </div>
+      <div className="app-toolbar-controls">
+        <div className="app-toolbar-select">
+          <Select label="Application status" value={status} onChange={value => { setStatus(value); setOffset(0); }} placeholder="All statuses" options={[{ value: "", label: "All statuses" }, ...statuses.map(s => ({ value: s, label: s.replaceAll("_", " ") }))]} />
+        </div>
+        {!interviews && (
+          <div className="app-toolbar-select">
+            <Select label="Outcome" value={outcome} onChange={value => { setOutcome(value); setOffset(0); }} placeholder="All outcomes" options={[{ value: "", label: "All outcomes" }, ...outcomes.map(s => ({ value: s, label: s.replaceAll("_", " ") }))]} />
+          </div>
+        )}
+        {(status || (!interviews && outcome)) && (
+          <button type="button" className="text-button small" onClick={() => { setStatus(""); if (!interviews) setOutcome(""); setOffset(0); }}>
+            Reset
+          </button>
+        )}
+      </div>
+    </div>
     {!interviews && <BulkApplications selected={selected} onSelect={setSelected} visibleJobs={visibleJobs} loading={loading}
       initialApplications={data?.applications} onUpdated={() => setVersion(value => value + 1)} />}
-    {error && <Notice kind="error">{error}</Notice>}{loading ? <Loading /> : data && (data.applications.length ? <><div className="panel table-wrap"><table className="data-table"><thead><tr>{!interviews && <th scope="col">Select</th>}<th scope="col">Opportunity</th><th scope="col">Status</th><th scope="col">Outcome</th><th scope="col">Started</th><th scope="col"><span className="small">Review</span></th></tr></thead><tbody>{data.applications.map(app => <tr key={app.id}>{!interviews && <td><label className="check-label"><input type="checkbox" aria-label={`Select ${app.job.title} at ${app.job.company}`} checked={!!selected[app.job.id]}
-      disabled={bulkBusy || !bulkApps.some(item => item.id === app.id)} onChange={e => setSelected(values => { const next = { ...values }; if (e.target.checked) next[app.job.id] = app.job; else delete next[app.job.id]; return next; })} /></label></td>}<td><Link className="table-job" href={`/applications/${app.id}`}><CompanyLogo job={app.job} /><span><strong>{app.job.title}</strong><br /><span className="muted small">{app.job.company}</span></span></Link></td><td><Status value={app.status} /></td><td>{app.outcome?.replaceAll("_", " ") || "Not recorded"}</td><td>{new Date(app.created_at).toLocaleDateString()}</td><td><Link className="inline-link" aria-label={`Review ${app.job.title}`} href={`/applications/${app.id}`}>↗</Link></td></tr>)}</tbody></table></div><Pagination total={data.total} offset={offset} onChange={setOffset} /></> :
+    {error && <Notice kind="error">{error}</Notice>}{loading ? <Loading /> : data && (data.applications.length ? <>
+      <section className="panel matte-surface app-list" aria-label={interviews ? "Interviews" : "Applications"}>
+        <ol className="app-list-rows">
+          {data.applications.map(app => {
+            const canSelect = bulkApps.some(item => item.id === app.id);
+            const isSelected = !!selected[app.job.id];
+            return (
+              <li key={app.id} className={`app-row${isSelected ? " is-selected" : ""}`}>
+                {!interviews && (
+                  <input
+                    type="checkbox"
+                    className="app-row-check"
+                    aria-label={`Select ${app.job.title} at ${app.job.company}`}
+                    checked={isSelected}
+                    disabled={bulkBusy || !canSelect}
+                    onChange={e => setSelected(values => {
+                      const next = { ...values };
+                      if (e.target.checked) next[app.job.id] = app.job;
+                      else delete next[app.job.id];
+                      return next;
+                    })}
+                  />
+                )}
+                <Link className="app-row-main" href={`/applications/${app.id}`}>
+                  <CompanyLogo job={app.job} />
+                  <div className="app-row-info">
+                    <span className="app-row-title">{app.job.title}</span>
+                    <span className="app-row-sub">
+                      {app.job.company}{app.job.location ? ` · ${app.job.location}` : ""}
+                    </span>
+                  </div>
+                </Link>
+                <div className="app-row-meta">
+                  <Status value={app.status} />
+                  <span className={`app-row-outcome${app.outcome ? "" : " is-empty"}`}>
+                    {app.outcome ? app.outcome.replaceAll("_", " ") : "—"}
+                  </span>
+                  <time className="app-row-date" dateTime={app.created_at}>
+                    {new Date(app.created_at).toLocaleDateString(undefined, { month: "short", day: "numeric" })}
+                  </time>
+                  <Link className="app-row-arrow" aria-label={`Review ${app.job.title}`} href={`/applications/${app.id}`}>→</Link>
+                </div>
+              </li>
+            );
+          })}
+        </ol>
+      </section>
+      <Pagination total={data.total} offset={offset} onChange={setOffset} />
+    </> :
       <Empty title={interviews ? "No interviews recorded" : "No applications found"} action={<Link href="/jobs" className="button secondary">Explore jobs</Link>}>{interviews ? "Applications marked with the interview outcome will appear here. Record dates and follow-ups in the application's notes." : "No applications match these filters. Start from a job posting to prepare and track an application."}</Empty>)}
   </Workspace>;
 }
@@ -56,6 +141,9 @@ export function ApplicationDetail({ applicationId, reviewMode = false }: { appli
   const [notSubmitted, setNotSubmitted] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [aiConfirmed, setAiConfirmed] = useState<Record<string, boolean>>({});
+  // Separate from `aiConsent`: drafting is the only path that sends profile
+  // text, so it needs its own explicit opt-in.
+  const [aiDraft, setAiDraft] = useState(false);
   const approvalKey = useRef<Record<string, string> | null>(null);
   const prefix = `/applications/${applicationId}`;
   function populate(value: Application) { setApp(value); setFields(value.fields); setNotes(value.notes || ""); setOutcome(value.outcome || ""); setDirty(false); setApproved(false); setShowFilled(false); setAiConfirmed({}); setReuse({}); setNotSubmitted(false); approvalKey.current = null; }
@@ -105,15 +193,38 @@ export function ApplicationDetail({ applicationId, reviewMode = false }: { appli
   const reviewRemainingMs = app?.reviewed_at ? Math.max(0, new Date(app.reviewed_at).getTime() + 15 * 60 * 1000 - nowMs) : null;
   const reviewExpired = reviewRemainingMs !== null && reviewRemainingMs <= 0;
   const visibleFields = fields.filter(field => showFilled ? field.input_type !== "file" : field.required && !filledFields.some(f => f.id === field.id));
+  const formPrepared = !!app && (app.fields.length > 0 || app.status !== "created");
+  const answersReady = !!app && app.fields.length > 0 && visibleFields.length === 0 && !dirty;
+  const inFinalReview = !!app && app.status === "ready_for_review" && !dirty;
+  const isSubmitted = app?.status === "submitted";
+  const isSubmitting = app?.status === "submitting";
+  const appSteps: WorkflowStep[] = [
+    { id: "prep", step: 1, title: "Prepare form", detail: formPrepared ? "Employer fields loaded" : "Click Apply with Agent", status: formPrepared ? "done" : "current" },
+    { id: "answers", step: 2, title: "Complete answers", detail: answersReady ? "All required fields confirmed" : visibleFields.length ? `${visibleFields.length} required field(s) left` : "Save any edits", status: answersReady ? "done" : formPrepared ? "current" : "upcoming" },
+    { id: "review", step: 3, title: "Final review & approve", detail: isSubmitted || isSubmitting ? "Approved" : inFinalReview ? "Ready for your decision" : "Prepare final review", status: isSubmitted || isSubmitting ? "done" : answersReady ? "current" : "upcoming" },
+    { id: "done", step: 4, title: "Submitted & track", detail: isSubmitted ? "Recorded — log outcome on right" : "Awaiting submission", status: isSubmitted ? "done" : isSubmitting ? "current" : "upcoming" },
+  ];
+  const nextHint = !app ? "" : isSubmitted ? "This application is submitted. Record recruiter outcomes and notes in Keep track on the right." : inFinalReview && app.review_token ? "Next: Review the summary below, check the approval box, and click the submit/handoff button." : answersReady ? "Next: Click 'Prepare final review' below to lock your answers before approval." : formPrepared ? `Next: Fill in the ${visibleFields.length} missing required field(s) below and click 'Save answers'.` : "Next: Click 'Apply with Agent' in Step 1 below to inspect the employer form, or open the employer link directly.";
   return <Workspace><Link className="inline-link" href="/applications">← All applications</Link>{error && <Notice kind="error">{error}</Notice>}{notice && <Notice kind="success">{notice}</Notice>}{!app ? !error && <Loading /> : <>
     <div style={{ marginTop: 28 }}><PageHeading eyebrow={app.job.company} title={reviewMode ? "Review application" : app.job.title} action={<Status value={app.status} />}>Check your answers before preparing the final review.</PageHeading></div>
-    <div className="two-column"><div><section className="panel detail-panel"><h2>Application preparation</h2><p className="small muted">Optional AI assistance sends field labels, control types and options to an external AI service for this action. Your profile values stay local. The service may retain this metadata under its terms.</p><label className="check-label"><input type="checkbox" checked={aiConsent} disabled={locked} onChange={e => setAiConsent(e.target.checked)} />Use AI to suggest unfamiliar field mappings for this action.</label><p className="muted" role="status">{!capability ? "Checking browser availability…" : capability.available ? "Browser assistant ready. Starting requires your permission; the form will be checked before filling." : capability.reason}</p>
-      <p className="small muted">{app.resume_id ? "Your stored resume and profile will be reused. No per-job upload is needed." : <>No resume selected yet. <Link className="inline-link" href="/profile">Upload a PDF in your profile</Link>, then return here.</>} The agent prepares fields only; you must review and explicitly approve before submission.</p><div className="actions" style={{ marginTop: 20 }}><a className="button secondary" href={safeExternalUrl(app.application_url)} target="_blank" rel="noopener noreferrer">Open employer application ↗</a><button className="button primary" disabled={locked || !capability?.available} onClick={prepare}>{busy ? "Working…" : "Apply with Agent"}</button><button className="text-button" disabled={busy} onClick={() => act("/recover")}>Check status</button></div>
+    <WorkflowStepper compact steps={appSteps} ariaLabel="Application steps" />
+    {nextHint && <Notice>{nextHint}</Notice>}
+    <div className="two-column"><div><section className={`panel detail-panel matte-surface${!formPrepared ? " is-current-step" : ""}`}><h2>Application preparation</h2><p className="small muted">Optional AI assistance sends field labels, control types and options to an external AI service for this action. Your profile values stay local. The service may retain this metadata under its terms.</p><label className="check-label"><input type="checkbox" checked={aiConsent} disabled={locked} onChange={e => setAiConsent(e.target.checked)} />Use AI to suggest unfamiliar field mappings for this action.</label><p className="muted" role="status">{!capability ? "Checking browser availability…" : capability.available ? "Browser assistant ready. Starting requires your permission; the form will be checked before filling." : capability.reason}</p>
+      <p className="small muted">{app.resume_id ? "Your stored resume and profile will be reused. No per-job upload is needed." : <>No resume selected yet. <Link className="inline-link" href="/profile">Upload a PDF in your profile</Link>, then return here.</>} The agent prepares fields only; you must review and explicitly approve before submission.</p><div className="actions" style={{ marginTop: 20 }}><a className="button secondary" href={safeExternalUrl(app.application_url)} target="_blank" rel="noopener noreferrer">Open employer application ↗</a><button type="button" className="button primary" disabled={locked || !capability?.available} onClick={prepare}>{busy ? "Working…" : "Apply with Agent"}</button><button className="text-button" disabled={busy} onClick={() => act("/recover")}>Check status</button></div>
       {app.fields.length > 0 && <><h3>Required-field readiness · {Math.round(app.readiness_score * 100)}%</h3><div className="progress-track"><span style={{ width: `${app.readiness_score * 100}%` }} /></div><p className="small muted">This measures confirmed required fields, not hiring likelihood or live submission success.</p></>}
-      {app.status === "verification_failed" && <Notice kind="error">The submission outcome is uncertain. Check the employer site before any manual retry. Automatic resubmission is disabled.</Notice>}
+      {(() => {
+        const latestFailure = [...app.events].reverse().find(e => (e.event_type === "verification_failed" || e.event_type === "automation_failed") && typeof e.event_data.message === "string")?.event_data.message as string | undefined;
+        if (app.status === "verification_failed") {
+          return <Notice kind="error">{latestFailure || "The submission outcome is uncertain."} Check the employer site before any manual retry. Automatic resubmission is disabled.</Notice>;
+        }
+        if (app.status === "automation_failed" && latestFailure) {
+          return <Notice kind="error">{latestFailure}</Notice>;
+        }
+        return null;
+      })()}
       {app.status === "verification_failed" && <div className="review-box"><label className="check-label"><input type="checkbox" checked={notSubmitted} disabled={busy} onChange={e => setNotSubmitted(e.target.checked)} />I checked the employer site and confirmed this application was not submitted.</label><button type="button" className="button secondary" disabled={busy || !notSubmitted} onClick={() => act("", { reset_to_review: true, confirmed_not_submitted: true }, "PATCH")}>Reset to review</button><p className="small muted">Resetting clears prior approval. Prepare a fresh review before another submission.</p></div>}
     </section>
-      {app.fields.length > 0 && <section className="panel detail-panel" style={{ marginTop: 24 }}><h2>{visibleFields.length ? "Missing information" : "Your answers are ready"}</h2><p className="small muted" style={{ marginBottom: 22 }}>Your resume, profile and saved answers are reused automatically. New answers are saved for future applications. Only required questions need your attention; unanswered optional fields are skipped.</p>
+      {app.fields.length > 0 && <section className={`panel detail-panel matte-surface${formPrepared && !isSubmitted ? " is-current-step" : ""}`} style={{ marginTop: 24 }}><h2>{visibleFields.length ? "Missing information" : "Your answers are ready"}</h2><p className="small muted" style={{ marginBottom: 22 }}>Your resume, profile and saved answers are reused automatically. New answers are saved for future applications. Only required questions need your attention; unanswered optional fields are skipped.</p>
         {filledFields.length > 0 && <details className="answer-summary" style={{ marginBottom: 22 }}><summary>View filled answers ({filledFields.length})</summary><dl>{filledFields.map(field => <div className="answer-row" key={field.id}><dt>{field.label}</dt><dd title={field.input_type === "file" ? "Your stored original resume is selected." : filledValue(field)}>{field.input_type === "file" ? "Your stored original resume is selected." : filledValue(field)}</dd>{field.help_text && <span className="help">{field.help_text}</span>}</div>)}</dl><div className="actions"><Link className="inline-link" href="/profile">Edit profile</Link>{filledFields.some(f => f.input_type !== "file") && <button type="button" className="text-button" disabled={locked} onClick={() => setShowFilled(value => !value)}>{showFilled ? "Hide filled fields" : "Edit filled answers"}</button>}</div></details>}
         <form onSubmit={saveAnswers}>
           {visibleFields.map(field => <div className="field-row" key={field.id}><label>{field.label}{field.required ? " *" : " (optional)"}
@@ -127,16 +238,16 @@ export function ApplicationDetail({ applicationId, reviewMode = false }: { appli
             {field.help_text && <p className="small muted" id={`field-help-${field.id}`}>{field.help_text}</p>}
             <p className="small muted">{field.value_source === "profile" ? "From your stored profile" : field.value_source === "ai_profile" ? "AI suggestion from your profile. Editing clears confirmation; explicitly confirm before use." : field.value_source === "draft" ? "Factual starter from your profile — review and confirm before using." : field.user_confirmed ? "Confirmed answer" : "Needs your confirmation"}</p>
             {field.value_source === "ai_profile" && <p className="small muted">{field.ai_uncertain ? "Uncertain mapping — check this value carefully. " : ""}{field.ai_confidence != null ? <>Decision confidence {(field.ai_confidence * 100).toFixed(0)}%{field.ai_winner_probability != null && <>; winner probability {(field.ai_winner_probability * 100).toFixed(0)}%</>}. These are not measured accuracy.</> : "Confidence/probability scores are unavailable; verify this mapping before confirming."}</p>}
-            {field.input_type === "textarea" && field.normalized_intent === "custom" && <button type="button" className="button secondary small" style={{ marginTop: 12 }} disabled={locked || dirty} onClick={() => act(`/fields/${field.id}/draft`)}>Draft from profile</button>}
+            {field.input_type === "textarea" && field.normalized_intent === "custom" && <div style={{ marginTop: 12 }}><label className="check-label small"><input type="checkbox" checked={aiDraft} disabled={locked} onChange={e => setAiDraft(e.target.checked)} />Write this draft with AI. I agree to send my skills and recent job titles/companies through River; contact details, salary and work authorization stay local.</label><button type="button" className="button secondary small" style={{ marginTop: 8 }} disabled={locked || dirty} onClick={() => act(`/fields/${field.id}/draft`, { ai_draft: aiDraft })}>Draft from profile</button></div>}
             {["ai_profile", "draft"].includes(field.value_source) && <label className="check-label"><input type="checkbox" checked={field.user_confirmed} disabled={locked} onChange={e => { setFields(items => items.map(f => f.id === field.id ? { ...f, user_confirmed: e.target.checked } : f)); setAiConfirmed(values => ({ ...values, [field.id]: field.value_source === "ai_profile" && e.target.checked })); setDirty(true); setApproved(false); }} />{field.value_source === "ai_profile" ? "I explicitly confirm this AI suggestion is accurate." : "I confirm this answer is accurate."}</label>}</div>)}
-          {visibleFields.some(f => f.input_type !== "file") && <button className="button secondary" disabled={locked || !dirty}>Save answers</button>}
-        </form><div className="review-box"><h3>{app.manual_submission_required ? "Review before browser filling" : "Review prepared answers"}</h3><p className="small muted">{app.manual_submission_required ? "Check and confirm your answers here. The agent rechecks the employer form without sending your answers. After your approval, it opens a visible browser and fills supported fields. You finish custom controls and submit yourself." : "Check the prepared answers. Turio rechecks the employer form; nothing is submitted until your final approval."}</p><button className="button primary" style={{ marginTop: 16 }} disabled={locked || dirty} onClick={() => act("/review")}>Prepare final review</button>{dirty && <p className="small muted">Save your changes first.</p>}</div>
-        {app.review_token && !dirty && app.status === "ready_for_review" && <div className="review-box"><h3>Ready for your decision</h3><p>{app.manual_submission_required ? `Opening the filled form sends your reviewed answers and original resume to ${app.job.company}. The agent never clicks Submit Application. The browser stays open for up to 15 minutes.` : `Review every answer above. Submitting sends this exact reviewed information to ${app.job.company}.`}</p><label className="check-label" style={{ marginTop: 16 }}><input type="checkbox" checked={approved} disabled={reviewExpired} onChange={e => setApproved(e.target.checked)} />{app.manual_submission_required ? "I approve sending these reviewed answers and my original resume to the employer form. I will submit it myself." : "I have reviewed all answers and explicitly approve submitting this application."}</label><button className="button primary" style={{ marginTop: 16 }} disabled={!approved || busy || reviewExpired} onClick={() => { approvalKey.current ||= requestKey(); void act(app.manual_submission_required ? "/handoff" : "/approve-submit", { approved: true, review_token: app.review_token }, "POST", approvalKey.current); }}>{app.manual_submission_required ? "Open filled employer form" : "Approve & submit application"}</button><p className="small muted" style={{ marginTop: 10 }}>{reviewExpired ? "This review has expired (15-minute limit). Click 'Prepare final review' above to generate a fresh review." : reviewRemainingMs !== null ? `Reviews expire after 15 minutes (${Math.ceil(reviewRemainingMs / 60000)} min remaining). Changes require a fresh review.` : "Reviews expire after 15 minutes. Changes require a fresh review."}</p></div>}
+          {visibleFields.some(f => f.input_type !== "file") && <button type="submit" className="button secondary" disabled={locked || !dirty}>Save answers</button>}
+        </form><div className="review-box"><h3>{app.manual_submission_required ? "Review before browser filling" : "Review prepared answers"}</h3><p className="small muted">{app.manual_submission_required ? "Check and confirm your answers here. The agent rechecks the employer form without sending your answers. After your approval, it opens a visible browser and fills supported fields. You finish custom controls and submit yourself." : "Check the prepared answers. Turio rechecks the employer form; nothing is submitted until your final approval."}</p><button type="button" className="button primary" style={{ marginTop: 16 }} disabled={locked || dirty} onClick={() => act("/review")}>Prepare final review</button>{dirty && <p className="small muted">Save your changes first.</p>}</div>
+        {app.review_token && !dirty && app.status === "ready_for_review" && <div className="review-box"><h3>Ready for your decision</h3><p>{app.manual_submission_required ? `Opening the filled form sends your reviewed answers and original resume to ${app.job.company}. The agent never clicks Submit Application. The browser stays open for up to 15 minutes.` : `Review every answer above. Submitting sends this exact reviewed information to ${app.job.company}.`}</p><label className="check-label" style={{ marginTop: 16 }}><input type="checkbox" checked={approved} disabled={reviewExpired} onChange={e => setApproved(e.target.checked)} />{app.manual_submission_required ? "I approve sending these reviewed answers and my original resume to the employer form. I will submit it myself." : "I have reviewed all answers and explicitly approve submitting this application."}</label><button type="button" className="button primary" style={{ marginTop: 16 }} disabled={!approved || busy || reviewExpired} onClick={() => { approvalKey.current ||= requestKey(); void act(app.manual_submission_required ? "/handoff" : "/approve-submit", { approved: true, review_token: app.review_token }, "POST", approvalKey.current); }}>{app.manual_submission_required ? "Open filled employer form" : "Approve & submit application"}</button><p className="small muted" style={{ marginTop: 10 }}>{reviewExpired ? "This review has expired (15-minute limit). Click 'Prepare final review' above to generate a fresh review." : reviewRemainingMs !== null ? `Reviews expire after 15 minutes (${Math.ceil(reviewRemainingMs / 60000)} min remaining). Changes require a fresh review.` : "Reviews expire after 15 minutes. Changes require a fresh review."}</p></div>}
       </section>}
-      <section className="panel detail-panel" style={{ marginTop: 24 }}><h2>Activity</h2><ol className="timeline">{app.events.map((event, i) => <li key={i}><p>{event.event_type.replaceAll("_", " ")}</p><time>{new Date(event.created_at).toLocaleString()}</time>{typeof event.event_data.message === "string" && <p className="small muted">{event.event_data.message}</p>}</li>)}</ol></section>
-    </div><aside className="panel detail-panel detail-aside"><h2>Keep track</h2><p className="small muted">Recruiter outcomes are separate from application preparation.</p><form onSubmit={e => { e.preventDefault(); void act("", { notes: notes || null, outcome: outcome || null }, "PATCH"); }}><label style={{ marginTop: 20 }}>Outcome<Select label="Outcome" value={outcome} onChange={setOutcome} placeholder="Not recorded" options={[{ value: "", label: "Not recorded" }, ...outcomes.map(value => ({ value, label: value.replaceAll("_", " ") }))]} /></label><label style={{ marginTop: 20 }}>Notes<textarea value={notes} maxLength={10000} onChange={e => setNotes(e.target.value)} placeholder="Interview dates, follow-ups, useful details…" /></label><button className="button secondary full" disabled={busy}>Save tracking</button></form>
+      <section className="panel detail-panel matte-surface" style={{ marginTop: 24 }}><h2>Activity</h2><ol className="timeline">{app.events.map((event, i) => <li key={i}><p>{event.event_type.replaceAll("_", " ")}</p><time>{new Date(event.created_at).toLocaleString()}</time>{typeof event.event_data.message === "string" && <p className="small muted">{event.event_data.message}</p>}</li>)}</ol></section>
+    </div><aside className="panel detail-panel detail-aside matte-surface"><h2>Keep track</h2><p className="small muted">Recruiter outcomes are separate from application preparation.</p><form onSubmit={e => { e.preventDefault(); void act("", { notes: notes || null, outcome: outcome || null }, "PATCH"); }}><label style={{ marginTop: 20 }}>Outcome<Select label="Outcome" value={outcome} onChange={setOutcome} placeholder="Not recorded" options={[{ value: "", label: "Not recorded" }, ...outcomes.map(value => ({ value, label: value.replaceAll("_", " ") }))]} /></label><label style={{ marginTop: 20 }}>Notes<textarea value={notes} maxLength={10000} onChange={e => setNotes(e.target.value)} placeholder="Interview dates, follow-ups, useful details…" /></label><button type="submit" className="button secondary full" disabled={busy}>Save tracking</button></form>
         {app.submission_method && <Notice>Submission recorded via {app.submission_method}. {app.submitted_at && new Date(app.submitted_at).toLocaleDateString()}</Notice>}
-        {!["submitted", "cancelled", "submitting", "preparing"].includes(app.status) && <div style={{ marginTop: 24 }}><label className="check-label small"><input type="checkbox" checked={manual} onChange={e => setManual(e.target.checked)} />I submitted this application myself on the employer site.</label><button className="button secondary full" disabled={!manual || busy} onClick={() => act("", { submitted_manually: true }, "PATCH")}>Record manual submission</button><button className="text-button" style={{ marginTop: 20 }} disabled={busy} onClick={() => act("", { cancel: true }, "PATCH")}>Cancel this application</button></div>}
+        {!["submitted", "cancelled", "submitting", "preparing"].includes(app.status) && <div style={{ marginTop: 24 }}><label className="check-label small"><input type="checkbox" checked={manual} onChange={e => setManual(e.target.checked)} />I submitted this application myself on the employer site.</label><button type="button" className="button secondary full" disabled={!manual || busy} onClick={() => act("", { submitted_manually: true }, "PATCH")}>Record manual submission</button><button className="text-button" style={{ marginTop: 20 }} disabled={busy} onClick={() => act("", { cancel: true }, "PATCH")}>Cancel this application</button></div>}
       </aside></div>
   </>}</Workspace>;
 }

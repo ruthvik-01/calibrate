@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.errors import AppError
 from app.models.job import Job
 from app.repositories import jobs as job_repo
-from app.schemas.job import JobData, JobPage, JobRefreshResult
+from app.schemas.job import JobData, JobPage, JobRefreshResult, LocationData, LocationSuggestions
 from app.services.job_ingestion import IngestSummary
 from app.services.job_metadata import readable_description
 from app.core.time import utcnow
@@ -22,7 +22,20 @@ async def company_suggestions(query: str, limit: int):
     path = Path(get_settings().job_dataset_path).with_name("stapply-company-inventory.json")
     return await asyncio.to_thread(company_catalog.search, path, query, limit)
 
+
+async def location_suggestions(session: AsyncSession, query: str, limit: int) -> LocationSuggestions:
+    rows, total = await job_repo.list_locations(session, query=query, limit=limit)
+    return LocationSuggestions(
+        locations=[LocationData(location=loc, count=count) for loc, count in rows],
+        total=total,
+    )
+
 _MAX_LIMIT = 100
+
+
+async def jobs_missing_requirements(session: AsyncSession, limit: int):
+    """Postings with no stored requirement, oldest first, for one extraction pass."""
+    return await job_repo.missing_requirements(session, limit)
 
 
 def to_job_data(job: Job) -> JobData:

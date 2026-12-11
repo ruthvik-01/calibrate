@@ -71,11 +71,14 @@ export function Atmosphere() {
   const path = usePathname();
   const visible = path === "/" || path === "/login" || path === "/signup";
   const canvas = useRef<HTMLCanvasElement>(null);
+  const wrapperRef = useRef<HTMLDivElement>(null);
   const [ready, setReady] = useState(false);
   const [generation, setGeneration] = useState(0);
   useEffect(() => {
     const element = canvas.current;
     if (!visible || !element) return;
+    const deviceMemory = (navigator as { deviceMemory?: number }).deviceMemory;
+    if (window.innerWidth < 768 || (deviceMemory !== undefined && deviceMemory <= 4)) return;
     const gl = element.getContext("webgl2", { alpha: true, antialias: false, premultipliedAlpha: true });
     if (!gl) return;
     const shader = (type: number, source: string) => {
@@ -101,7 +104,24 @@ export function Atmosphere() {
     const timeUniform = uniform("uTime");
     const media = window.matchMedia("(prefers-reduced-motion: reduce)");
     const suppressed = ["(prefers-contrast: more)", "(prefers-reduced-transparency: reduce)", "(forced-colors: active)"].map(query => window.matchMedia(query));
-    let frame = 0, time = 0, last = performance.now(), stopped = false;
+    let frame = 0, time = 0, last = performance.now(), stopped = false, scrolledPast = false;
+    const syncScroll = () => {
+      if (path !== "/") {
+        scrolledPast = false;
+        if (wrapperRef.current) wrapperRef.current.style.opacity = "";
+        return;
+      }
+      const h = Math.max(1, window.innerHeight);
+      const fade = Math.max(0, Math.min(1, 1 - window.scrollY / (h * 0.6)));
+      if (wrapperRef.current) wrapperRef.current.style.opacity = String(fade);
+      const nextPast = window.scrollY >= h * 0.65;
+      const wasPast = scrolledPast;
+      scrolledPast = nextPast;
+      if (wasPast && !nextPast && !frame && !stopped && !media.matches && !document.hidden) {
+        last = performance.now();
+        frame = requestAnimationFrame(draw);
+      }
+    };
     const geometry = () => {
       const width = innerWidth, height = innerHeight, scale = .62;
       element.width = Math.round(width * scale); element.height = Math.round(height * scale);
@@ -125,14 +145,15 @@ export function Atmosphere() {
       }
     };
     const draw = (now = performance.now()) => {
-      if (stopped) return;
+      frame = 0;
+      if (stopped || scrolledPast) return;
       if (document.hidden || suppressed.some(value => value.matches)) { last = now; return; }
       if (!media.matches) time += Math.min((now - last) / 1000, .05);
       last = now; gl.uniform1f(timeUniform, time);
       gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); gl.drawArrays(gl.TRIANGLES, 0, 3);
-      if (!media.matches && !document.hidden) frame = requestAnimationFrame(draw);
+      if (!media.matches && !document.hidden && !scrolledPast) frame = requestAnimationFrame(draw);
     };
-    const refresh = () => { cancelAnimationFrame(frame); geometry(); colours(); draw(); };
+    const refresh = () => { cancelAnimationFrame(frame); frame = 0; geometry(); colours(); draw(); };
     const theme = new MutationObserver(refresh);
     theme.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
     const size = new ResizeObserver(refresh);
@@ -141,22 +162,25 @@ export function Atmosphere() {
     media.addEventListener("change", refresh); scheme.addEventListener("change", refresh);
     suppressed.forEach(value => value.addEventListener("change", refresh));
     window.addEventListener("resize", refresh); document.addEventListener("visibilitychange", refresh);
+    window.addEventListener("scroll", syncScroll, { passive: true });
     const lost = (event: Event) => { event.preventDefault(); stopped = true; cancelAnimationFrame(frame); setReady(false); };
     const restored = () => setGeneration(value => value + 1);
     element.addEventListener("webglcontextlost", lost); element.addEventListener("webglcontextrestored", restored);
-    geometry(); colours(); setReady(true); draw();
+    syncScroll(); geometry(); colours(); setReady(true); draw();
     const settled = window.setTimeout(refresh, 1350);
     return () => {
       stopped = true; cancelAnimationFrame(frame); clearTimeout(settled);
+      if (wrapperRef.current) wrapperRef.current.style.opacity = "";
       theme.disconnect(); size.disconnect(); media.removeEventListener("change", refresh); scheme.removeEventListener("change", refresh);
       suppressed.forEach(value => value.removeEventListener("change", refresh));
       window.removeEventListener("resize", refresh); document.removeEventListener("visibilitychange", refresh);
+      window.removeEventListener("scroll", syncScroll);
       element.removeEventListener("webglcontextlost", lost); element.removeEventListener("webglcontextrestored", restored);
       gl.deleteTexture(texture); gl.deleteProgram(program); gl.deleteShader(vertex); gl.deleteShader(fragment);
       setReady(false);
     };
   }, [visible, path, generation]);
-  return <div className={`atmosphere${ready ? " is-rendered" : ""}`} aria-hidden="true">
+  return <div ref={wrapperRef} className={`atmosphere${ready ? " is-rendered" : ""}`} aria-hidden="true">
     <canvas ref={canvas} className="volume-field" />
     <svg className="atmosphere-grain" width="100%" height="100%" focusable="false"><defs><filter id="turio-grain"><feTurbulence type="fractalNoise" baseFrequency=".65" numOctaves="3" stitchTiles="stitch" /><feColorMatrix type="saturate" values="0" /></filter></defs><rect width="100%" height="100%" filter="url(#turio-grain)" /></svg>
   </div>;

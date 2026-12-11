@@ -1,21 +1,29 @@
 "use client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { api, ApiError, requestKey, runTask, safeExternalUrl } from "@/lib/api";
 import type { Application, Job, JobPage, Match, MatchPage, Method } from "@/lib/types";
 import { useSession } from "./session";
 import { CompanyFilter } from "./company-filter";
+import { LocationFilter } from "./location-filter";
 import { Select } from "./select";
-import { Badge, Empty, JobCard, Loading, Notice, PageHeading, Pagination, Workspace } from "./ui";
+import { Badge, Empty, JobCard, Loading, Notice, PageHeading, Pagination, SegmentedTabs, Workspace } from "./ui";
+import { GlassButton } from "./liquid-glass";
+import { GlassSearch, type GlassSearchLayer } from "./liquid-glass/glass-search";
+import { useMobileGlass } from "@/lib/use-mobile-glass";
+import { WorkflowStepper } from "./workflow-guide";
 
 import { BulkApplications } from "./bulk-applications";
 import { useBulkRun } from "./bulk-run";
 
-export function Jobs() {
+export function Jobs({ initialTab = "all" }: { initialTab?: "all" | "matches" }) {
   const { user } = useSession();
-  const [tab, setTab] = useState<"all" | "matches">("all");
+  const router = useRouter();
+  const { pull, tempo } = useMobileGlass();
+  const [tab, setTab] = useState<"all" | "matches">(initialTab);
   const [query, setQuery] = useState("");
+  const [searchText, setSearchText] = useState("");
   const [offset, setOffset] = useState(0);
   const [method, setMethod] = useState<Method>("sbert");
   const [platform, setPlatform] = useState("");
@@ -74,6 +82,38 @@ export function Jobs() {
     return <label className="check-label small"><input type="checkbox" aria-label={`Select ${job.title} at ${job.company}`} checked={!!selected[job.id]} disabled={busy} onChange={e => { setSelected(values => { const next = { ...values }; if (e.target.checked) next[job.id] = job; else delete next[job.id]; return next; }); }} />Select for bulk application</label>;
   }
   const visibleJobs = tab === "all" ? jobs?.jobs ?? [] : matches?.matches.map(match => match.job) ?? [];
+  const searchLayers = useMemo<GlassSearchLayer[]>(() => [
+    {
+      value: "roles",
+      label: "Roles",
+      icon: <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="7" width="18" height="13" rx="2.5" /><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" /></svg>,
+      search: async (q, signal) => {
+        if (!q.trim()) return [];
+        const res = await fetch(`/api/jobs?limit=6&q=${encodeURIComponent(q.trim())}`, { signal });
+        if (!res.ok) return [];
+        const json = await res.json();
+        const items: Job[] = json?.data?.jobs ?? [];
+        return items.map(j => ({
+          value: j.id,
+          label: j.title,
+          description: `${j.company}${j.location ? ` · ${j.location}` : ""}`,
+        }));
+      },
+    },
+    {
+      value: "companies",
+      label: "Companies",
+      icon: <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round"><path d="M5 21V3h14v18M3 21h18M9 21v-4h6v4" /></svg>,
+      search: async (q, signal) => {
+        if (!q.trim()) return [];
+        const res = await fetch(`/api/jobs/companies?limit=6&q=${encodeURIComponent(q.trim())}`, { signal });
+        if (!res.ok) return [];
+        const json = await res.json();
+        const items: { company: string; slug: string }[] = json?.data?.companies ?? [];
+        return items.map(c => ({ value: c.company, label: c.company, description: c.slug }));
+      },
+    },
+  ], []);
   return <Workspace>
     <div className="page-heading">
       <div>
@@ -84,41 +124,76 @@ export function Jobs() {
         ↻ Refresh inventory
       </button>
     </div>
-    {/* Clean two-option tabs (MATTER.MD §7) */}
-    <div className="tabs minimal-tabs" role="tablist" aria-label="Job views">
-      {[["all", "All opportunities"], ["matches", "For you"]].map(([key, title]) => (
-        <button role="tab" aria-selected={tab === key} className={tab === key ? "active" : ""} key={key} onClick={() => { setTab(key as typeof tab); setOffset(0); }}>
-          {title}
-        </button>
-      ))}
-    </div>
+    <WorkflowStepper
+      compact
+      ariaLabel="Job discovery steps"
+      steps={tab === "all"
+        ? [
+            { id: "search", step: 1, title: "Search & filter", detail: "Narrow down by role, company, or location", status: "current" },
+            { id: "select", step: 2, title: "Select or open a job", detail: "Check boxes for bulk prep or open details", status: Object.keys(selected).length > 0 ? "done" : "upcoming" },
+            { id: "prepare", step: 3, title: "Prepare & review", detail: "Confirm answers before any submission", status: Object.keys(selected).length > 0 ? "current" : "upcoming" },
+          ]
+        : [
+            { id: "method", step: 1, title: "Pick method & refresh", detail: "Run SBERT, TF-IDF, or keyword matching", status: matches?.matches.length ? "done" : "current" },
+            { id: "inspect", step: 2, title: "Inspect match scores", detail: "Open any card to see skill evidence", status: matches?.matches.length ? "current" : "upcoming" },
+            { id: "apply", step: 3, title: "Apply or bulk prepare", detail: "Select roles below to prepare applications", status: Object.keys(selected).length > 0 ? "current" : "upcoming" },
+          ]}
+    />
+    <SegmentedTabs
+      ariaLabel="Job views"
+      className="minimal-tabs"
+      value={tab}
+      onChange={value => { setTab(value); setOffset(0); }}
+      items={[
+        { value: "all", label: "All opportunities" },
+        { value: "matches", label: "For you" },
+      ]}
+    />
     {tab === "all" ? (
-      <form className="filters panel minimal-search-card" onSubmit={search}>
+      <form className="filters minimal-search-card" onSubmit={search}>
         <div className="minimal-search-row">
-          <label className="search-filter" style={{ flex: 1, margin: 0 }}>
-            <span style={{ display: "none" }}>Search jobs</span>
-            <input name="q" placeholder="Search roles, skills, or companies…" />
-          </label>
-          <button type="button" className={`button secondary small${showFilters ? " is-active" : ""}`} aria-expanded={showFilters} onClick={() => setShowFilters(v => !v)}>
+          <div className="search-filter" style={{ flex: 1, minWidth: 0 }}>
+            <input type="hidden" name="q" value={searchText} />
+            <GlassSearch
+              label="Search jobs"
+              placeholder="Search roles, skills, or companies…"
+              className="!w-full"
+              tempo={tempo}
+              layers={searchLayers}
+              onQueryChange={setSearchText}
+              onAction={(item, layer) => {
+                if (layer.value === "roles") router.push(`/jobs/${item.value}`);
+                else if (layer.value === "companies") {
+                  setQuery(`company=${encodeURIComponent(item.value)}`);
+                  setOffset(0);
+                }
+              }}
+            />
+          </div>
+          <GlassButton type="button" material="clear" size="sm" pull={pull} tempo={tempo} className={`turio-glass-secondary${showFilters ? " is-active" : ""}`} aria-expanded={showFilters} onClick={() => setShowFilters(v => !v)}>
             Filters{showFilters ? " ▴" : " ▾"}
-          </button>
-          <button className="button primary small" type="submit">Search</button>
+          </GlassButton>
+          <GlassButton material="tinted" size="sm" pull={pull} tempo={tempo} className="turio-glass-primary" type="submit">Search</GlassButton>
         </div>
         {showFilters && (
           <div className="filters-expanded-row">
             <CompanyFilter />
-            <label>Location<input name="location" placeholder="City or country" /></label>
+            <LocationFilter />
             <label>Platform<Select label="Platform" name="ats" value={platform} onChange={setPlatform} options={[{ value: "", label: "All platforms" }, { value: "ashby", label: "Ashby" }]} /></label>
           </div>
         )}
       </form>
     ) :
       (
-        <div className="filters panel minimal-search-card">
+        <div className="filters minimal-search-card">
           <label style={{ margin: 0, flex: 1 }}>Matching method
-            <Select label="Matching method" value={method} onChange={value => { setMethod(value as Method); setOffset(0); }} options={[{ value: "sbert", label: "SBERT semantic + structured signals" }]} />
+            <Select label="Matching method" value={method} onChange={value => { setMethod(value as Method); setOffset(0); }} options={[
+              { value: "sbert", label: "SBERT semantic + structured signals" },
+              { value: "keyword", label: "Keyword overlap (instant)" },
+              { value: "tfidf", label: "TF-IDF similarity" },
+            ]} />
           </label>
-          <button className="button primary small" disabled={busy} onClick={generate}>{busy ? "Working…" : "Refresh my matches"}</button>
+          <GlassButton material="tinted" size="sm" pull={pull} tempo={tempo} className="turio-glass-primary" disabled={busy} onClick={generate}>{busy ? "Working…" : "Refresh my matches"}</GlassButton>
         </div>
       )}
     {error && <Notice kind="error">{error}</Notice>}{notice && <Notice>{notice}</Notice>}
@@ -127,7 +202,13 @@ export function Jobs() {
     {loading ? <Loading /> : tab === "all" ? jobs && (jobs.jobs.length ? <><div className="job-grid">{jobs.jobs.map(job => <JobCard key={job.id} job={job} selection={jobSelection(job)} />)}</div><Pagination offset={offset} total={jobs.total} onChange={setOffset} /></> :
       <Empty title="No jobs found">No jobs match these filters, or your job inventory has not been imported yet. Try a broader search or refresh the configured dataset.</Empty>) :
       matches && (matches.matches.length ? <><p className="small muted" style={{ marginBottom: 20 }}>Scores describe relevance, not hiring probability. Open an opportunity to see the evidence.</p><div className="job-grid">{matches.matches.map(match => <JobCard key={match.id} job={match.job} match={match} selection={jobSelection(match.job)} />)}</div><Pagination offset={offset} total={matches.total} onChange={setOffset} /></> :
-        <Empty title={matches.stale ? "Recommendations need updating" : "No recommendations yet"} action={<Link className="button secondary" href="/profile">Review profile</Link>}>{matches.stale ? "Your profile, inventory or ranking configuration changed. Refresh your matches." : "Add your skills and experience, then refresh your matches using the method above."}</Empty>)}
+        <Empty title={matches.stale ? "Recommendations need updating" : `No ${method} recommendations yet`}
+          action={method === "keyword"
+            ? <Link className="button secondary" href="/profile">Review profile</Link>
+            : <button type="button" className="button secondary" onClick={() => { setMethod("keyword"); setOffset(0); }}>Show keyword matches</button>}>
+          {matches.stale ? "Your profile, inventory or ranking configuration changed. Refresh your matches."
+            : method === "keyword" ? "Add your skills and experience, then refresh your matches using the method above."
+            : `Nothing has been ranked with ${method} yet. Keyword matching needs no model download and runs instantly; the semantic methods need a refresh first.`}</Empty>)}
   </Workspace>;
 }
 
@@ -147,11 +228,11 @@ export function JobDetail({ jobId, matchId }: { jobId: string; matchId?: string 
     try { const app = await api<Application>("/applications", { method: "POST", headers: key.current, body: JSON.stringify({ job_id: jobId, reuse_existing: true }) }); router.push(`/applications/${app.id}`); }
     catch (error) { setError((error as Error).message); } finally { setBusy(false); }
   }
-  return <Workspace><Link className="inline-link" href="/jobs">← All opportunities</Link>{error && <Notice kind="error">{error}</Notice>}{staleNotice && <Notice>{staleNotice} <button type="button" className="text-button" style={{ marginLeft: 8 }} disabled={busy} onClick={refreshFromDetail}>Refresh recommendations</button></Notice>}{!job ? <Loading /> : <>
+  return <Workspace><Link className="inline-link" href="/jobs">← All opportunities</Link>{error && <Notice kind="error">{error}</Notice>}{staleNotice && <Notice>{staleNotice} <button type="button" className="text-button" style={{ marginLeft: 8 }} disabled={busy} onClick={refreshFromDetail}>Refresh recommendations</button></Notice>}{!job ? !error && <Loading /> : <>
     <div style={{ marginTop: 28 }}><PageHeading eyebrow={job.company} title={job.title}>{job.location || "Location not specified"}</PageHeading></div>
-    <div className="two-column"><article className="panel detail-panel"><h2>About this opportunity</h2><div className="prose">{job.description || "No description was supplied by the job source. Check the original posting."}</div><h3>Extracted skills</h3><div className="chips">{job.required_skills.map(skill => <Badge key={skill}>{skill}</Badge>)}</div>
+    <div className="two-column"><article className="panel detail-panel matte-surface"><h2>About this opportunity</h2><div className="prose">{job.description || "No description was supplied by the job source. Check the original posting."}</div><h3>Extracted skills</h3><div className="chips">{job.required_skills.map(skill => <Badge key={skill}>{skill}</Badge>)}</div>
       {match && <><h3>Why this appeared for you</h3><p>{match.explanation.summary}</p><dl>{Object.entries(match.explanation.scores).map(([name, score]) => <div className="focus-item" key={name}><dt>{name}</dt><dd>{score === null ? "Not enough evidence" : `${Math.round(score * 100)}/100`}</dd></div>)}</dl><p className="small muted">{match.explanation.disclaimer}</p></>}</article>
-      <aside className="panel detail-panel detail-aside"><h2>Apply for this job</h2><p className="muted">Create an application to prepare your answers and track its status.</p><dl><dt>Company</dt><dd>{job.company}</dd><dt>Location</dt><dd>{job.location || "Not specified"}</dd><dt>Source</dt><dd>{job.ats || "Job dataset"}</dd>{match && <><dt>Relevance · {match.method}</dt><dd>{Math.round(match.final_score * 100)}/100</dd></>}</dl>
-      <button className="button primary full" disabled={busy} onClick={apply}>{busy ? "Creating…" : "Prepare application ↗"}</button><a className="button secondary full" href={safeExternalUrl(job.application_url || job.job_url)} target="_blank" rel="noopener noreferrer">Original posting ↗</a><p className="small muted" style={{ marginTop: 16 }}>Creating an application does not submit anything.</p></aside></div>
+      <aside className="panel detail-panel detail-aside matte-surface"><h2>Apply for this job</h2><p className="muted">Create an application to prepare your answers and track its status.</p><dl><dt>Company</dt><dd>{job.company}</dd><dt>Location</dt><dd>{job.location || "Not specified"}</dd><dt>Source</dt><dd>{job.ats || "Job dataset"}</dd>{match && <><dt>Relevance · {match.method}</dt><dd>{Math.round(match.final_score * 100)}/100</dd></>}</dl>
+      <button type="button" className="button primary full" disabled={busy} onClick={apply}>{busy ? "Creating…" : "Prepare application ↗"}</button><a className="button secondary full" href={safeExternalUrl(job.application_url || job.job_url)} target="_blank" rel="noopener noreferrer">Original posting ↗</a><p className="small muted" style={{ marginTop: 16 }}>Creating an application does not submit anything.</p></aside></div>
   </>}</Workspace>;
 }

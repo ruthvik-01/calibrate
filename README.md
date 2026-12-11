@@ -8,9 +8,11 @@ Browser assistance is experimental and disabled by default; final submission alw
 explicit approval. No employer workflow or human matching effectiveness is yet verified.
 
 ## AI interpretation and bulk applications
-Current assistance uses fixed free OpenRouter `dots-studio/dots-3-note-preview:free`;
-server-only root `.env` key (`OPENROUTER_API_KEY` or existing `Open_Router`). Unknown
-model confidence is shown as unavailable; there is no paid provider fallback.
+Assistance uses River (`https://api.river.ai/v1`) with the pinned model
+`deepseek-ai/DeepSeek-V4.1-Flash`. The server-only key is read from `RIVER_API_KEY`
+in the process environment first, then the root `.env`. River states that requests
+and responses are not retained or used for training; that is not a DPA and not an
+account-specific guarantee. Model confidence is shown as unavailable.
 - Profile: opt into **Interpret resume with AI**, inspect source-backed proposals,
   accept them into the editor and save. PDF reading remains local; incomplete
   model sections retain local fallback. No Google service or automatic PDF transfer.
@@ -20,8 +22,10 @@ model confidence is shown as unavailable; there is no paid provider fallback.
   holds, missing/unconfirmed facts, changed/expired snapshots and hosted/manual
   forms are skipped. Approval expires after 15 minutes; uncertain submissions do
   not retry. Hosted Ashby final submission/CAPTCHA remain manual.
-- Assistance is opt-in via `ASSISTANCE_ENABLED`; OpenRouter is the only provider.
-  This is not real-company support or a speed/accuracy benchmark.
+- Assistance is opt-in via `ASSISTANCE_ENABLED`; River is the only provider. Only
+  bounded resume excerpts and employer field labels leave the server — never PDF
+  bytes and never stored profile values. This is not real-company support or a
+  speed/accuracy benchmark.
 
 ## Repository layout
 

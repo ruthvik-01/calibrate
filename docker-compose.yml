@@ -46,15 +46,7 @@ services:
       MODEL_LOCAL_FILES_ONLY: ${MODEL_LOCAL_FILES_ONLY:-true}
       BROWSER_AUTOMATION_ENABLED: ${BROWSER_AUTOMATION_ENABLED:-false}
       BROWSER_HEADLESS: ${BROWSER_HEADLESS:-true}
-      BROWSER_AGENT_PRIMARY_PROVIDER: ${BROWSER_AGENT_PRIMARY_PROVIDER:-openrouter}
-      BROWSER_AGENT_FALLBACK_PROVIDER: ${BROWSER_AGENT_FALLBACK_PROVIDER:-bedrock_mantle}
-      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
-      OPENROUTER_MODEL: ${OPENROUTER_MODEL:-}
-      BEDROCK_MANTLE_API_KEY: ${BEDROCK_MANTLE_API_KEY:-}
-      BEDROCK_MANTLE_MODEL: ${BEDROCK_MANTLE_MODEL:-}
-      BEDROCK_MANTLE_REGION: ${BEDROCK_MANTLE_REGION:-}
-      BROWSER_AGENT_LLM_TIMEOUT_SECONDS: ${BROWSER_AGENT_LLM_TIMEOUT_SECONDS:-60}
-      BROWSER_AGENT_MAX_OUTPUT_TOKENS: ${BROWSER_AGENT_MAX_OUTPUT_TOKENS:-4096}
+      RIVER_API_KEY: ${RIVER_API_KEY:-}
       ASSISTANCE_ENABLED: ${ASSISTANCE_ENABLED:-false}
       ANONYMIZED_TELEMETRY: "false"
       WORKER_POLL_SECONDS: ${WORKER_POLL_SECONDS:-1}
@@ -91,9 +83,8 @@ services:
     build: *backend-build
     environment:
       <<: *backend-environment
-      # The ingestion/matching worker never dispatches browser agents.
-      OPENROUTER_API_KEY: ""
-      BEDROCK_MANTLE_API_KEY: ""
+      # The ingestion/matching worker never calls the assistance provider.
+      RIVER_API_KEY: ""
       BROWSER_AUTOMATION_ENABLED: "false"
     volumes: *backend-volumes
     command: python -m app.workers.main
