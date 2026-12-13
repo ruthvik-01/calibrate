@@ -27,7 +27,7 @@ def model(name: str, revision: str):
 
 
 def encode(texts: list[str], config: dict) -> list[list[float]]:
-    return model(config["model_name"], config["model_revision"]).encode(
+    return model(settings.model_name, settings.model_revision).encode(
         texts, batch_size=config["batch_size"], normalize_embeddings=True,
         show_progress_bar=False, convert_to_numpy=True,
     ).tolist()

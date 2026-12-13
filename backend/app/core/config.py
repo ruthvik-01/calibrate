@@ -47,6 +47,13 @@ class Settings(BaseSettings):
     model_cache_path: str = str(Path(__file__).resolve().parents[2] / ".model-cache")
     model_local_files_only: bool = True
     browser_automation_enabled: bool = False
+    
+    # SBERT model configuration (TURIO-011)
+    model_name: str = "all-MiniLM-L6-v2"
+    model_revision: str = "main"
+    model_cache_path: str = str(Path(__file__).resolve().parents[2] / ".model-cache")
+    model_local_files_only: bool = True
+    browser_automation_enabled: bool = False
     assistance_enabled: bool = False
     browser_headless: bool = True
     browser_executable_path: str | None = None
