@@ -3,21 +3,23 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Header, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import CurrentUserId
 from app.core.db import get_session
 from app.schemas.envelope import Envelope, envelope
-from app.schemas.job import CompanySuggestions, JobData, JobPage, JobRefreshResult, LocationSuggestions, RequirementExtractionResult
-from app.services import job_ingestion
+from app.schemas.job import CompanySuggestions, JobData, JobPage, LocationSuggestions, RequirementExtractionResult
+from app.schemas.run import RunCreate, RunData
 from app.services import job_requirements
 from app.services import jobs as job_service
 from app.services import rate_limits
+from app.services import runs as runs_service
 
 router = APIRouter(prefix="/jobs", tags=["jobs"])
 
 SessionDep = Annotated[AsyncSession, Depends(get_session)]
+RequestKey = Annotated[str, Header(alias="Idempotency-Key", min_length=1, max_length=128)]
 
 
 @router.get(
@@ -80,26 +82,24 @@ async def get_job(
 
 @router.post(
     "/refresh",
-    response_model=Envelope[JobRefreshResult],
-    summary="Re-ingest the configured job dataset",
-    responses={503: {"description": "Job dataset not available"}},
+    response_model=Envelope[RunData],
+    status_code=202,
+    summary="Enqueue a background job inventory refresh",
 )
 async def refresh_jobs(
-    user_id: CurrentUserId, session: SessionDep
-) -> Envelope[JobRefreshResult]:
-    """Re-run ingestion over the configured dataset file.
+    user_id: CurrentUserId,
+    session: SessionDep,
+    idempotency_key: Annotated[str, Header(alias="Idempotency-Key", min_length=8, max_length=128)],
+) -> Envelope[RunData]:
+    """Enqueue `jobs_refresh` on the worker daemon (B7).
 
-    Synchronous in this phase, so the request lasts as long as the import — a
-    full 55k-row slice takes minutes. `DEPLOYMENT.md` section 4 puts this on a
-    background worker; that lands with the worker container, and API_SPEC.md
-    section 4 says "normally" rather than requiring it here.
-
-    Re-running over unchanged data is a no-op: `inserted` and `updated` come
-    back as zero.
+    The ingestion itself no longer blocks the HTTP request: it takes minutes on
+    a full 55k-row slice, and the worker queue already supports it. The client
+    polls the run by id; re-enqueueing is idempotent via the key.
     """
     await rate_limits.work(session, user_id)
-    summary = await job_ingestion.ingest_dataset(session)
-    return envelope(job_service.to_refresh_result(summary))
+    run = await runs_service.create(session, user_id, RunCreate(kind="jobs_refresh"), idempotency_key)
+    return envelope(run)
 
 
 @router.post(

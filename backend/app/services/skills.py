@@ -111,10 +111,15 @@ SKILL_ALIASES: dict[str, str] = {
 # The trailing guard excludes word characters, "+" and "#" but deliberately not
 # ".": a skill at the end of a sentence ("...and Docker.") must still match,
 # while "java" inside "javascript" and "c" inside "c++" must not.
-_LEXICON_PATTERNS: list[tuple[re.Pattern[str], str]] = [
-    (re.compile(r"(?<![\w.+#-])" + re.escape(term) + r"(?![\w+#-])", re.IGNORECASE), term)
-    for term in sorted(SKILL_LEXICON, key=len, reverse=True)
-]
+#
+# One alternation pattern compiled once, sorted longest-first, is much faster
+# than ~200 sequential per-term regexes (B8).
+_LEXICON_PATTERN = re.compile(
+    r"(?<![\w.+#-])(" + "|".join(
+        re.escape(term) for term in sorted(SKILL_LEXICON, key=len, reverse=True)
+    ) + r")(?![\w+#-])",
+    re.IGNORECASE,
+)
 
 
 def normalize_skill(name: str) -> str:
@@ -136,11 +141,10 @@ def extract_skills(text: str) -> list[str]:
 
     found: list[str] = []
     seen: set[str] = set()
-    for pattern, term in _LEXICON_PATTERNS:
-        canonical = normalize_skill(term)
+    for match in _LEXICON_PATTERN.finditer(text):
+        canonical = normalize_skill(match.group(1))
         if canonical in seen:
             continue
-        if pattern.search(text):
-            seen.add(canonical)
-            found.append(canonical)
+        seen.add(canonical)
+        found.append(canonical)
     return sorted(found)

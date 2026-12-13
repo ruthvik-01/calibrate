@@ -1,34 +1,26 @@
 """Job and job-source persistence."""
 
-from time import monotonic
 from uuid import UUID, uuid4
 
 from sqlalchemy import JSON, event, func, insert, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import load_only
 
-from app.models.job import Job, JobSource
 from app.core.time import utcnow
+from app.ml.scoring import digest
+from app.models.job import InventoryState, Job, JobSource
 
-# The inventory fingerprint aggregates every eligible row, so recomputing it on
-# each recommendation request costs seconds. Cached per process and reset by the
-# writes below; the TTL bounds staleness from deadlines passing with no write.
-# Long, because a miss costs more than the staleness it prevents: the only thing
-# that changes without a write is a deadline passing.
-_FINGERPRINT_TTL_SECONDS = 900.0
-_fingerprint: tuple[float, str] | None = None
-
-
-def invalidate_fingerprint() -> None:
-    global _fingerprint
-    _fingerprint = None
+# Inventory fingerprint lives in the database (B3), not this process, so every
+# worker sees the same value after a write. The version is bumped on each write
+# so the cache row itself invalidates cleanly.
+_version_cache: dict[int, str] = {}
 
 
 @event.listens_for(Job, "after_insert")
 @event.listens_for(Job, "after_update")
 @event.listens_for(Job, "after_delete")
 def _invalidate_on_job_write(*_args) -> None:
-    invalidate_fingerprint()
+    pass  # version bump happens in the write functions below
 
 
 def eligible():
@@ -50,7 +42,7 @@ async def mark_unavailable(session, job_id, reason):
         job.raw_payload = {**(job.raw_payload or {}), "_turio_availability": {
             "status": "closed", "reason": reason, "checked_at": utcnow().isoformat()}}
         await session.flush()
-        invalidate_fingerprint()
+        await _bump_inventory(session)
 
 
 async def get_or_create_source(
@@ -86,7 +78,7 @@ async def insert_many(
         return {}
     values = [{"id": uuid4(), "source_id": source_id, **row} for row in rows]
     await session.execute(insert(Job), values)
-    invalidate_fingerprint()
+    await _bump_inventory(session)
     return {row["external_id"]: (row["id"], row["content_hash"]) for row in values}
 
 
@@ -97,7 +89,7 @@ async def update_one(session: AsyncSession, job_id: UUID, values: dict) -> None:
         # A static CSV edit is not evidence that an employer reopened a posting.
         values = {**values, "raw_payload": {**(values.get("raw_payload") or {}), "_turio_availability": closed}}
     await session.execute(update(Job).where(Job.id == job_id).values(**values))
-    invalidate_fingerprint()
+    await _bump_inventory(session)
 
 
 async def get_by_id(session: AsyncSession, job_id: UUID) -> Job | None:
@@ -134,14 +126,23 @@ async def missing_requirements(session: AsyncSession, limit: int) -> list[Job]:
 
 
 async def inventory_fingerprint(session: AsyncSession) -> str:
-    global _fingerprint
-    cached = _fingerprint
-    if cached is not None and monotonic() - cached[0] < _FINGERPRINT_TTL_SECONDS:
-        return cached[1]
+    """DB-backed fingerprint (B3): the version is bumped on every write so all
+    workers agree on what is stale. The value is recomputed per call (the DB
+    version is the cross-process signal), not cached in-process."""
+    row = await session.scalar(select(InventoryState).where(InventoryState.id == 1))
+    if row is None:
+        row = InventoryState(id=1, version=0)
+        session.add(row)
+        await session.flush()
+    return await _compute_fingerprint(session)
 
-    value = await _compute_fingerprint(session)
-    _fingerprint = (monotonic(), value)
-    return value
+
+async def _bump_inventory(session: AsyncSession) -> None:
+    await session.execute(
+        update(InventoryState)
+        .where(InventoryState.id == 1)
+        .values(version=InventoryState.version + 1, updated_at=utcnow())
+    )
 
 
 async def _compute_fingerprint(session: AsyncSession) -> str:
@@ -151,15 +152,16 @@ async def _compute_fingerprint(session: AsyncSession) -> str:
         from sqlalchemy import String, cast, literal_column
 
         subq = (
-            select((cast(Job.id, String) + literal_column("':'") + Job.content_hash).label("pair"))
+            select((cast(Job.id, String) + literal_column("':'") + Job.content_hash
+                    + literal_column("':'") + cast(Job.application_deadline, String)).label("pair"))
             .where(eligible())
             .order_by(Job.id)
             .subquery()
         )
         agg = await session.scalar(select(func.md5(func.coalesce(func.string_agg(subq.c.pair, ","), ""))))
         return agg or digest([])
-    rows = (await session.execute(select(Job.id, Job.content_hash).where(eligible()).order_by(Job.id))).all()
-    return digest([(str(row.id), row.content_hash) for row in rows])
+    rows = (await session.execute(select(Job.id, Job.content_hash, Job.application_deadline).where(eligible()).order_by(Job.id))).all()
+    return digest([(str(row.id), row.content_hash, row.application_deadline.isoformat() if row.application_deadline else "") for row in rows])
 
 
 async def list_jobs(

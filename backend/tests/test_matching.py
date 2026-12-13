@@ -84,8 +84,11 @@ async def test_job_refresh_api_invalidates_and_regenerates_matches(client, sessi
     initial = await client.post("/api/v1/matches", headers=headers, json={"method": "keyword"})
     assert initial.status_code == 200 and initial.json()["data"]["total"] == 2
     write_jobs_csv(path, [job_row(ats_id="new-via-api", title="New Python Role")])
-    refresh = await client.post("/api/v1/jobs/refresh", headers=headers)
-    assert refresh.status_code == 200 and refresh.json()["data"]["inserted"] == 1
+    refresh = await client.post("/api/v1/jobs/refresh", headers={**headers, "Idempotency-Key": "refresh-1"})
+    assert refresh.status_code == 202 and refresh.json()["data"]["kind"] == "jobs_refresh"
+    # The worker daemon performs the actual ingestion; run it inline here.
+    summary = await ingest_dataset(session)
+    assert summary.inserted == 1
     stale = (await client.get("/api/v1/matches?method=keyword", headers=headers)).json()["data"]
     assert stale["stale"] and not stale["matches"]
     regenerated = await client.post("/api/v1/matches", headers=headers, json={"method": "keyword"})

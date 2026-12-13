@@ -3,7 +3,18 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import Computed, ForeignKey, String, Text, UniqueConstraint, Uuid
+from sqlalchemy import (
+    BigInteger,
+    Computed,
+    ForeignKey,
+    Index,
+    SmallInteger,
+    String,
+    Text,
+    UniqueConstraint,
+    Uuid,
+    text,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.time import utcnow
@@ -27,6 +38,12 @@ class Job(Base):
         # one row, which is what makes re-ingestion idempotent
         # (DATABASE.md section 6).
         UniqueConstraint("source_id", "external_id", name="uq_jobs_source_external_id"),
+        # Search indexes (B2): trigram on title, case-insensitive company and
+        # location so filters and suggestions skip the sequential scan.
+        Index("ix_jobs_title_trgm", "title", postgresql_using="gin",
+              postgresql_ops={"title": "gin_trgm_ops"}),
+        Index("ix_jobs_company_lower", text("lower(company)")),
+        Index("ix_jobs_location_lower", text("lower(location)")),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
@@ -74,3 +91,18 @@ class Job(Base):
     content_hash: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
 
     fetched_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utcnow)
+
+
+class InventoryState(Base):
+    """Cross-process inventory state (B3): one row, bumped on every write.
+
+    Replaces the process-local fingerprint cache so multi-worker deployments
+    never serve a stale inventory hash.
+    """
+
+    __tablename__ = "inventory_state"
+
+    id: Mapped[int] = mapped_column(SmallInteger, primary_key=True)
+    version: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0)
+    fingerprint: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    updated_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
