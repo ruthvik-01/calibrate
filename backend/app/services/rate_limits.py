@@ -6,6 +6,7 @@ import math
 from datetime import datetime, timezone
 
 from sqlalchemy import delete
+from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.core.config import get_settings
 from app.core.errors import AppError
@@ -21,19 +22,26 @@ async def enforce(session, rules):
     timestamp = now.timestamp()
     window = int(timestamp // settings.rate_window_seconds)
     expires = datetime.fromtimestamp((window + 1) * settings.rate_window_seconds, timezone.utc)
-    if session.bind.dialect.name == "postgresql":
+    engine = session.get_bind()
+    if engine.dialect.name == "postgresql":
         from sqlalchemy.dialects.postgresql import insert
     else:
         from sqlalchemy.dialects.sqlite import insert
-    await session.execute(delete(RateLimitBucket).where(RateLimitBucket.expires_at <= now))
-    exceeded = False
-    for category, actor, limit in rules:
-        key = hmac.new(settings.secret_key.encode(), f"{category}:{actor}:{window}".encode(), hashlib.sha256).hexdigest()
-        statement = insert(RateLimitBucket).values(key=key, count=1, expires_at=expires)
-        statement = statement.on_conflict_do_update(index_elements=["key"], set_={"count": RateLimitBucket.count + 1}).returning(RateLimitBucket.count)
-        exceeded |= (await session.scalar(statement)) > limit
-    # Rejected attempts count too; later auth failure cannot roll them back.
-    await session.commit()
+    from sqlalchemy.ext.asyncio import AsyncEngine
+    # Counters commit independently of the caller's transaction: a later
+    # rollback or failure must not roll them back, and unrelated pending
+    # caller work must never be committed by the limiter.
+    async_engine = engine if isinstance(engine, AsyncEngine) else AsyncEngine(engine)
+    async with async_sessionmaker(async_engine, expire_on_commit=False)() as rl_session:
+        await rl_session.execute(delete(RateLimitBucket).where(RateLimitBucket.expires_at <= now))
+        exceeded = False
+        for category, actor, limit in rules:
+            key = hmac.new(settings.secret_key.encode(), f"{category}:{actor}:{window}".encode(), hashlib.sha256).hexdigest()
+            statement = insert(RateLimitBucket).values(key=key, count=1, expires_at=expires)
+            statement = statement.on_conflict_do_update(index_elements=["key"], set_={"count": RateLimitBucket.count + 1}).returning(RateLimitBucket.count)
+            exceeded |= (await rl_session.scalar(statement)) > limit
+        # Rejected attempts count too; later auth failure cannot roll them back.
+        await rl_session.commit()
     if exceeded:
         retry = max(1, math.ceil(expires.timestamp() - timestamp))
         raise AppError("RATE_LIMITED", f"Too many requests. Try again in {retry} seconds.", 429,

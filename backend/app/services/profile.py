@@ -89,7 +89,6 @@ async def get_profile_version(session: AsyncSession, *, user_id) -> int:
     staleness checks need the version alone and were paying for all of it.
     """
     profile = await profile_repo.get_or_create(session, user_id)
-    await session.commit()
     return profile.version
 
 
@@ -110,6 +109,9 @@ async def update_profile(
     for name, value in changes.items():
         if name not in _ENTITY_FIELDS:
             setattr(profile, name, value)
+            edited = set(profile.user_edited_fields or [])
+            edited.add(name)
+            profile.user_edited_fields = sorted(edited)
 
     # Rows the user submits are authored by the user, so they carry no resume
     # provenance. Extraction is the only source that sets source_resume_id.
