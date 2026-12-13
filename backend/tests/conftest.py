@@ -14,6 +14,7 @@ os.environ.setdefault("OBJECT_STORAGE_ENDPOINT", "http://object-storage.invalid:
 os.environ.setdefault("OBJECT_STORAGE_BUCKET", "turio-test")
 os.environ.setdefault("OBJECT_STORAGE_ACCESS_KEY", "test-access-key")
 os.environ.setdefault("OBJECT_STORAGE_SECRET_KEY", "test-secret-key")
+os.environ.setdefault("ALLOW_INSECURE_DEV", "true")
 
 from collections.abc import AsyncIterator, Callable  # noqa: E402
 from pathlib import Path  # noqa: E402

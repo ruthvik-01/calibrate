@@ -30,7 +30,7 @@ class Skill(Base):
     confidence: Mapped[float] = mapped_column(Float, nullable=False, default=1.0)
 
     source_resume_id: Mapped[uuid.UUID | None] = mapped_column(
-        ForeignKey("resumes.id", ondelete="SET NULL"), nullable=True
+        ForeignKey("resumes.id", ondelete="SET NULL"), nullable=True, index=True
     )
 
 
@@ -52,7 +52,7 @@ class Experience(Base):
 
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
     source_resume_id: Mapped[uuid.UUID | None] = mapped_column(
-        ForeignKey("resumes.id", ondelete="SET NULL"), nullable=True
+        ForeignKey("resumes.id", ondelete="SET NULL"), nullable=True, index=True
     )
 
 
@@ -69,7 +69,7 @@ class Education(Base):
     start_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     end_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     source_resume_id: Mapped[uuid.UUID | None] = mapped_column(
-        ForeignKey("resumes.id", ondelete="SET NULL"), nullable=True
+        ForeignKey("resumes.id", ondelete="SET NULL"), nullable=True, index=True
     )
 
 
@@ -84,5 +84,5 @@ class Project(Base):
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
     technologies: Mapped[list[str] | None] = mapped_column(JsonB, nullable=True)
     source_resume_id: Mapped[uuid.UUID | None] = mapped_column(
-        ForeignKey("resumes.id", ondelete="SET NULL"), nullable=True
+        ForeignKey("resumes.id", ondelete="SET NULL"), nullable=True, index=True
     )

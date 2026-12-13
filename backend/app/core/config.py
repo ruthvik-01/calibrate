@@ -6,6 +6,8 @@ from pathlib import Path
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from pydantic import Field, model_validator
 
+_NON_PROD_ENVS = frozenset({"dev", "development", "local", "test", "testing"})
+
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
@@ -57,10 +59,14 @@ class Settings(BaseSettings):
     work_user_limit: int = Field(default=30, ge=1)
     rate_window_seconds: int = Field(default=60, ge=1, le=3600)
     max_request_bytes: int = Field(default=6 * 1024 * 1024, ge=1024)
+    # Explicit opt-in to keep weak dev/test secrets; ignored in production.
+    allow_insecure_dev: bool = False
 
     @model_validator(mode="after")
     def validate_production_secrets(self):
-        if self.app_env == "production":
+        # Fail closed: weak defaults are rejected everywhere except explicit
+        # local/test environments that opt in via ALLOW_INSECURE_DEV.
+        if self.app_env.strip().lower() not in _NON_PROD_ENVS or not self.allow_insecure_dev:
             if len(self.secret_key) < 32 or any(part in self.secret_key.lower() for part in ("replace", "insecure", "test-only")):
                 raise ValueError("Production requires a strong explicitly configured SECRET_KEY.")
             if "replace_me" in self.object_storage_secret_key or len(self.object_storage_secret_key) < 16:

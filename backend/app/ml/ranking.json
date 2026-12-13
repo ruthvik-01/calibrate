@@ -4,6 +4,7 @@
   "model_name": "sentence-transformers/all-MiniLM-L6-v2",
   "model_revision": "c9745ed1d9f207416be6d2e6f8de32d1f16199bf",
   "batch_size": 32,
+  "matching": {"backend": "tfidf", "ngram_range": [1, 2]},
   "weights": {
     "semantic": 0.45,
     "skill": 0.25,

@@ -20,13 +20,16 @@ function clearTokens(response: NextResponse) {
   response.cookies.delete("turio_access");
   response.cookies.delete("turio_refresh");
 }
+const CONFIGURED_PUBLIC_ORIGIN = process.env.APP_PUBLIC_ORIGIN
+  ? new URL(process.env.APP_PUBLIC_ORIGIN).origin
+  : null;
+
 function publicOrigin(request: NextRequest) {
-  const host = request.headers.get("x-forwarded-host")?.split(",")[0].trim()
-    || request.headers.get("host")
-    || request.nextUrl.host;
-  const protocol = request.headers.get("x-forwarded-proto")?.split(",")[0].trim()
-    || request.nextUrl.protocol.replace(":", "");
-  return `${protocol}://${host}`;
+  if (CONFIGURED_PUBLIC_ORIGIN) return CONFIGURED_PUBLIC_ORIGIN;
+  if (process.env.NODE_ENV === "production") {
+    throw new Error("APP_PUBLIC_ORIGIN must be configured in production.");
+  }
+  return request.nextUrl.origin;
 }
 function isSameOriginMutation(request: NextRequest) {
   const expected = publicOrigin(request);
@@ -89,6 +92,9 @@ async function proxy(request: NextRequest, context: { params: Promise<{ path: st
       if (request.headers.has("content-type")) headers.set("content-type", request.headers.get("content-type")!);
       if (request.headers.has("idempotency-key")) headers.set("idempotency-key", request.headers.get("idempotency-key")!);
       if (access) headers.set("authorization", `Bearer ${access}`);
+      const realIp = request.headers.get("x-real-ip")?.trim();
+      const clientIp = realIp || request.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
+      if (clientIp) headers.set("x-forwarded-for", clientIp);
       let payload = body;
       if (authAction === "logout") {
         headers.set("content-type", "application/json");

@@ -147,7 +147,14 @@ export function ApplicationDetail({ applicationId, reviewMode = false }: { appli
   const approvalKey = useRef<Record<string, string> | null>(null);
   const prefix = `/applications/${applicationId}`;
   function populate(value: Application) { setApp(value); setFields(value.fields); setNotes(value.notes || ""); setOutcome(value.outcome || ""); setDirty(false); setApproved(false); setShowFilled(false); setAiConfirmed({}); setReuse({}); setNotSubmitted(false); approvalKey.current = null; }
-  useEffect(() => { if (user) api<Application>(prefix).then(populate).catch(error => setError(error.message)); }, [user, prefix]);
+  useEffect(() => {
+    if (!user) return;
+    const controller = new AbortController();
+    api<Application>(prefix, { signal: controller.signal })
+      .then(populate)
+      .catch(error => { if (!controller.signal.aborted) setError(error.message); });
+    return () => controller.abort();
+  }, [user, prefix]);
   useEffect(() => {
     if (!app?.reviewed_at || app.status !== "ready_for_review") return;
     setNowMs(Date.now());

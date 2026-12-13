@@ -7,6 +7,7 @@ import sys
 from pathlib import Path
 
 import pytest
+pytest.importorskip("playwright.async_api")
 from playwright.async_api import async_playwright
 
 from app.adapters import ashby_hosted

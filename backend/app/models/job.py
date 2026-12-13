@@ -57,10 +57,15 @@ class Job(Base):
     # 4 KB jsonb column on every eligibility check, which made a count(*) over
     # the inventory take 12.5s. The database computes this on write; the
     # application never assigns it.
-    availability_status: Mapped[str] = mapped_column(
-        String(32),
+    #
+    # Declared exactly as migration a231026001 created it: unbounded `text`
+    # (not VARCHAR(32)) and nullable (the coalesce expression never yields
+    # NULL, but the column carries no NOT NULL constraint). Any divergence
+    # here shows up as drift in `alembic check`.
+    availability_status: Mapped[str | None] = mapped_column(
+        Text,
         Computed("coalesce(raw_payload->'_turio_availability'->>'status', '')", persisted=True),
-        nullable=False,
+        nullable=True,
     )
 
     # Changes whenever any normalised field changes, which is what decides

@@ -108,6 +108,7 @@ The jobs UI queues inventory and matching refreshes through `/api/v1/runs`. The 
 starts `python -m app.workers.main`. Failed/interrupted work is not automatically replayed;
 application submission is never a queue operation.
 
+The default matching backend is `tfidf` (keyword) in `backend/app/ml/ranking.json`.
 For optional local SBERT matching:
 
 ```powershell

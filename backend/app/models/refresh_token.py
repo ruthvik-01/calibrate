@@ -35,5 +35,5 @@ class RefreshToken(Base):
 
     # Rotation audit trail: points at the token this one was replaced by.
     replaced_by_token_id: Mapped[uuid.UUID | None] = mapped_column(
-        ForeignKey("refresh_tokens.id", ondelete="SET NULL"), nullable=True
+        ForeignKey("refresh_tokens.id", ondelete="SET NULL"), nullable=True, index=True
     )
