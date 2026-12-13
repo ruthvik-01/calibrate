@@ -1,5 +1,6 @@
 """Application state machine with immutable review and idempotent approval."""
 
+import re
 from datetime import timedelta
 from urllib.parse import urlparse
 from uuid import UUID
@@ -41,9 +42,10 @@ def invalidate(app):
     app.reviewed_at = None
 
 
-async def to_data(session, app) -> ApplicationData:
-    pairs = await repo.fields(session, app.id)
-    events = await repo.events(session, app.id)
+async def to_data(session, app, pairs=None, events=None) -> ApplicationData:
+    if pairs is None or events is None:
+        pairs = pairs if pairs is not None else await repo.fields(session, app.id)
+        events = events if events is not None else await repo.events(session, app.id)
     provenance = next((e.event_data for e in reversed(events) if e.event_type == "ai_fields_mapped"), {})
     decisions = {d["field_key"]: d for d in provenance.get("decisions", [])}
     missing = [f.label for f, a in pairs if f.required and not mapping.complete(f, a)]
@@ -141,7 +143,12 @@ async def detail(session, user_id, application_id):
 
 async def list_applications(session, user_id, status, outcome, limit, offset):
     rows, total = await repo.list_owned(session, user_id, status, outcome, limit, offset)
-    return ApplicationPage(applications=[await to_data(session, app) for app in rows], total=total, limit=limit, offset=offset)
+    ids = [app.id for app in rows]
+    fields = await repo.fields_by_application_ids(session, ids)
+    events = await repo.events_by_application_ids(session, ids)
+    return ApplicationPage(
+        applications=[await to_data(session, app, fields.get(app.id, []), events.get(app.id, [])) for app in rows],
+        total=total, limit=limit, offset=offset)
 
 
 async def fail(session, app, error, status="automation_failed", token=None):
@@ -198,11 +205,13 @@ async def start(session, user_id, application_id, adapter, *, ai_assist=False):
         for old_field, old_answer in await repo.authored_answers(session, user_id):
             if mapping.reusable(old_field) and mapping.has_value(old_answer.value):
                 history.setdefault(mapping.question_key(old_field), old_answer.value)
+        saved_map = await repo.saved_answers_by_keys(session, user_id,
+            [k for f in new_fields if mapping.reusable(f) for k in (mapping.question_key(f), mapping.legacy_question_key(f))])
         if ai_assist:
             skip = {f.field_key for f in new_fields if not f.required or mapping.question_key(f) in prior
                     or (f.field_key, mapping.legacy_question_key(f)) in local_answers
                     or (mapping.reusable(f) and mapping.question_key(f) in history)
-                    or (mapping.reusable(f) and await repo.saved_answer(session, user_id, mapping.question_key(f), mapping.legacy_question_key(f)))}
+                    or (mapping.reusable(f) and (saved_map.get(mapping.question_key(f)) or saved_map.get(mapping.legacy_question_key(f))))}
             decisions, assistance_metadata = await ai_mapping.map_fields(session, user_id, new_fields, skip)
             await guard_operation(session, app, token)
             if await session.scalar(select(Profile.version).where(Profile.user_id == user_id)) != profile.version:
@@ -222,7 +231,9 @@ async def start(session, user_id, application_id, adapter, *, ai_assist=False):
                 value, source, confirmed = local_answer
             if not mapping.has_value(value) and local_answer is None:
                 previous = prior.get(mapping.question_key(field))
-                saved = await repo.saved_answer(session, user_id, mapping.question_key(field), mapping.legacy_question_key(field)) if mapping.reusable(field) else None
+                saved = saved_map.get(mapping.question_key(field)) if mapping.reusable(field) else None
+                if not saved and mapping.reusable(field):
+                    saved = saved_map.get(mapping.legacy_question_key(field))
                 if saved:
                     value, source, confirmed = saved.value, "saved_answer", True
                 elif previous:
@@ -458,6 +469,24 @@ async def review(session, user_id, application_id, adapter):
     return await to_data(session, app)
 
 
+_RESTRICTED_TERMS = (
+    "sponsor", "authoriz", "disab", "gender", "race", "national", "salary",
+    "compensation", "convict", "legal", "work permit", "ethnic", "veteran",
+    "age", "health",
+)
+_RESTRICTED_PATTERN = re.compile(
+    r"\b(?:" + "|".join(re.escape(term) for term in _RESTRICTED_TERMS) + r")\w*",
+    re.IGNORECASE,
+)
+
+_NARRATIVE_TERMS = ("experience", "background", "cover letter", "why", "interest", "tell us")
+
+
+def _has_restricted_term(text: str) -> bool:
+    """Word-boundary match, so "message", "average" etc. don't trip on "age"."""
+    return _RESTRICTED_PATTERN.search(text) is not None
+
+
 async def draft(session, user_id, application_id, field_id, ai_draft=False):
     profile = await get_profile(session, user_id=user_id)
     app = await repo.owned(session, user_id, application_id, lock=True)
@@ -467,9 +496,7 @@ async def draft(session, user_id, application_id, field_id, ai_draft=False):
         raise AppError("NOT_FOUND", "No field with that id in this application.", 404)
     field, answer = pair
     question = mapping.normalize_label(field.label)
-    restricted = ("sponsor", "authoriz", "disab", "gender", "race", "national", "salary", "compensation", "convict", "legal", "work permit", "ethnic", "veteran", "age", "health")
-    narrative = ("experience", "background", "cover letter", "why", "interest", "tell us")
-    if field.input_type != "textarea" or field.normalized_intent != "custom" or any(word in question for word in restricted) or not any(word in question for word in narrative):
+    if field.input_type != "textarea" or field.normalized_intent != "custom" or _has_restricted_term(question) or not any(word in question for word in _NARRATIVE_TERMS):
         raise AppError("UNSUPPORTED_APPLICATION", "This question needs your own answer; no draft will be inferred.", 422)
     facts = []
     if profile.skills:

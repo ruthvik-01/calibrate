@@ -127,6 +127,14 @@ async def test_matching_authorization_and_empty_profile(client, session, tmp_pat
     assert (await client.get("/api/v1/matches?limit=0", headers=headers)).status_code == 422
 
 
+async def test_duplicate_skills_are_deduplicated_by_normalized_name(client, session, tmp_path):
+    headers, _ = await seed(client, session, tmp_path)
+    resp = await client.patch("/api/v1/profiles/me", headers=headers,
+                             json={"skills": ["Python", "python", "PostgreSQL", "PostgreSQL", "FastAPI"]})
+    skills = resp.json()["data"]["skills"]
+    assert [s["normalized_name"] for s in skills] == ["python", "postgresql", "fastapi"]
+
+
 def test_overlap_does_not_double_count_experience():
     items = [ExperienceData(start_date=date(2020, 1, 1), end_date=date(2022, 1, 1)),
              ExperienceData(start_date=date(2021, 1, 1), end_date=date(2023, 1, 1))]

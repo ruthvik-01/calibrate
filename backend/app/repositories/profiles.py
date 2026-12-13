@@ -120,6 +120,12 @@ async def replace_skills(
     session: AsyncSession, *, user_id: UUID, names: list[str], source_resume_id: UUID | None
 ) -> None:
     await session.execute(delete(Skill).where(Skill.user_id == user_id))
+    # "Python" and "python" are the same skill: keep the first spelling seen.
+    seen: dict[str, str] = {}
+    for name in names:
+        key = name.strip().lower()
+        if key not in seen:
+            seen[key] = name
     session.add_all(
         Skill(
             user_id=user_id,
@@ -127,7 +133,7 @@ async def replace_skills(
             normalized_name=name.strip().lower(),
             source_resume_id=source_resume_id,
         )
-        for name in names
+        for name in seen.values()
     )
     await session.flush()
 

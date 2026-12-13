@@ -112,13 +112,47 @@ async def existing_for_job(session, user_id, job_id):
         .order_by(Application.created_at.desc(), Application.id).limit(1))
 
 
-async def authored_answers(session, user_id):
+async def authored_answers(session, user_id, limit=200):
     return (await session.execute(select(ApplicationField, ApplicationAnswer)
         .join(ApplicationAnswer, ApplicationAnswer.field_id == ApplicationField.id)
         .join(Application, Application.id == ApplicationField.application_id)
         .where(Application.user_id == user_id, ApplicationAnswer.value_source == "user",
                ApplicationAnswer.user_confirmed.is_(True))
-        .order_by(Application.updated_at.desc(), ApplicationField.id))).all()
+        .order_by(Application.updated_at.desc(), ApplicationField.id).limit(limit))).all()
+
+
+async def fields_by_application_ids(session, application_ids):
+    """Batch variant of fields() for list rendering (one query instead of 2N)."""
+    if not application_ids:
+        return {}
+    rows = (await session.execute(select(ApplicationField, ApplicationAnswer)
+        .outerjoin(ApplicationAnswer, ApplicationAnswer.field_id == ApplicationField.id)
+        .where(ApplicationField.application_id.in_(application_ids))
+        .order_by(ApplicationField.application_id, ApplicationField.field_key))).all()
+    grouped = {}
+    for field, answer in rows:
+        grouped.setdefault(field.application_id, []).append((field, answer))
+    return grouped
+
+
+async def events_by_application_ids(session, application_ids):
+    if not application_ids:
+        return {}
+    rows = (await session.execute(select(ApplicationEvent)
+        .where(ApplicationEvent.application_id.in_(application_ids))
+        .order_by(ApplicationEvent.created_at, ApplicationEvent.id))).scalars().all()
+    grouped = {}
+    for row in rows:
+        grouped.setdefault(row.application_id, []).append(row)
+    return grouped
+
+
+async def saved_answers_by_keys(session, user_id, question_keys):
+    if not question_keys:
+        return {}
+    rows = (await session.execute(select(SavedAnswer)
+        .where(SavedAnswer.user_id == user_id, SavedAnswer.question_key.in_(question_keys)))).scalars().all()
+    return {row.question_key: row for row in rows}
 
 
 async def pending_fields(session, user_id):
