@@ -7,6 +7,7 @@ only way a user's own values can differ from what was parsed, and those values
 are what later phases read.
 """
 
+import asyncio
 import hashlib
 import logging
 from dataclasses import asdict
@@ -97,8 +98,8 @@ async def ingest_resume(
         )
 
     storage_key = f"resumes/{user_id}/{checksum}.pdf"
-    text = extract_text(data, mime_type)
-    parsed = parse_resume(text)
+    text = await asyncio.to_thread(extract_text, data, mime_type)
+    parsed = await asyncio.to_thread(parse_resume, text)
     try:
         ProfileUpdateRequest.model_validate(asdict(parsed))
     except ValidationError as exc:
@@ -124,7 +125,10 @@ async def ingest_resume(
         session, resume, parsed_text=text, parser_version=PARSER_VERSION
     )
 
+    user_edited = set(profile.user_edited_fields or [])
     for name in _SCALAR_FIELDS:
+        if name in user_edited:
+            continue
         setattr(profile, name, getattr(parsed, name))
 
     # Never derived from a resume: these are collected explicitly, because

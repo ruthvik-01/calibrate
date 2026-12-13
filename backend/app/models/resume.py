@@ -6,7 +6,7 @@ The binary itself lives in object storage; `storage_key` is the pointer.
 import uuid
 from datetime import datetime
 
-from sqlalchemy import ForeignKey, String, Text, Uuid
+from sqlalchemy import ForeignKey, String, Text, UniqueConstraint, Uuid
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.time import utcnow
@@ -16,6 +16,9 @@ from app.models.types import UTCDateTime
 
 class Resume(Base):
     __tablename__ = "resumes"
+    __table_args__ = (
+        UniqueConstraint("user_id", "checksum", name="uq_resumes_user_checksum"),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
     user_id: Mapped[uuid.UUID] = mapped_column(

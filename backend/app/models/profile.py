@@ -39,6 +39,12 @@ class Profile(Base):
     work_authorization_status: Mapped[str | None] = mapped_column(String(128), nullable=True)
     sponsorship_required: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
 
+    # Scalar fields the user explicitly set via PATCH /profiles/me. Resume
+    # re-ingestion must not overwrite these.
+    user_edited_fields: Mapped[list[str] | None] = mapped_column(
+        JsonB, nullable=True, default=list
+    )
+
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(
         UTCDateTime, nullable=False, default=utcnow, onupdate=utcnow

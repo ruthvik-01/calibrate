@@ -3,6 +3,7 @@
 from uuid import UUID
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.resume import Resume
@@ -25,6 +26,7 @@ async def create(
     mime_type: str,
     checksum: str,
 ) -> Resume:
+    """Insert a resume, re-reading the winner on a concurrent-unique race."""
     resume = Resume(
         user_id=user_id,
         storage_key=storage_key,
@@ -32,8 +34,15 @@ async def create(
         mime_type=mime_type,
         checksum=checksum,
     )
-    session.add(resume)
-    await session.flush()
+    try:
+        async with session.begin_nested():
+            session.add(resume)
+            await session.flush()
+    except IntegrityError:
+        existing = await get_by_checksum(session, user_id=user_id, checksum=checksum)
+        if existing is None:
+            raise
+        return existing
     return resume
 
 
