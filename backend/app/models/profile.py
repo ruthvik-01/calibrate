@@ -39,6 +39,12 @@ class Profile(Base):
     work_authorization_status: Mapped[str | None] = mapped_column(String(128), nullable=True)
     sponsorship_required: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
 
+    # Candidate preferences (TURIO-012)
+    preferred_locations: list[str] | None = mapped_column(JsonB, nullable=True)
+    preferred_skills: list[str] | None = mapped_column(JsonB, nullable=True)
+    remote_only: bool = mapped_column(Boolean, nullable=False, default=False)
+    work_mode: str = mapped_column(String(32), nullable=False, default="onsite")
+
     # Scalar fields the user explicitly set via PATCH /profiles/me. Resume
     # re-ingestion must not overwrite these.
     user_edited_fields: Mapped[list[str] | None] = mapped_column(
