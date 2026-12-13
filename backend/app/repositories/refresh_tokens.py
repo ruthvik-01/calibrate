@@ -41,10 +41,21 @@ async def mark_rotated(
     *,
     replacement_id: UUID,
     now: datetime,
-) -> None:
-    token.revoked_at = now
-    token.replaced_by_token_id = replacement_id
-    await session.flush()
+) -> bool:
+    """Claim and rotate the token atomically.
+
+    Returns False when a concurrent request already rotated or revoked it,
+    so the caller can detect the race instead of double-issuing tokens.
+    """
+    result = await session.execute(
+        update(RefreshToken)
+        .where(
+            RefreshToken.id == token.id,
+            RefreshToken.revoked_at.is_(None),
+        )
+        .values(revoked_at=now, replaced_by_token_id=replacement_id)
+    )
+    return (result.rowcount or 0) == 1
 
 
 async def revoke_token(session: AsyncSession, token: RefreshToken, now: datetime) -> None:

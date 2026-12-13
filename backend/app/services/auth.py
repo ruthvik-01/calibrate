@@ -148,9 +148,25 @@ async def refresh(session: AsyncSession, *, raw_token: str) -> AuthData:
     new_row, tokens = await _issue_tokens(
         session, user_id=token.user_id, family_id=token.family_id
     )
-    await refresh_token_repo.mark_rotated(
+    rotated = await refresh_token_repo.mark_rotated(
         session, token, replacement_id=new_row.id, now=now
     )
+    if not rotated:
+        # Concurrent reuse: discard the freshly issued token and kill the
+        # whole family, same as presenting a rotated token (AUTH.md §4).
+        await session.rollback()
+        await refresh_token_repo.revoke_family(session, token.family_id, now)
+        await session.commit()
+        logger.warning(
+            "refresh_token_reuse_detected",
+            extra={
+                "extra_fields": {
+                    "user_id": str(token.user_id),
+                    "family_id": str(token.family_id),
+                }
+            },
+        )
+        raise _bad_refresh_token()
     await session.commit()
 
     return AuthData(user=_to_user_data(user), token=tokens)
