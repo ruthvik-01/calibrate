@@ -148,7 +148,7 @@ async def run(dsn: str) -> dict:
 
     limits = httpx.Limits(max_connections=CONCURRENCY + 8, max_keepalive_connections=CONCURRENCY)
     async with httpx.AsyncClient(timeout=15.0, limits=limits, follow_redirects=True,
-                                 headers={"User-Agent": "Turio-LiveSync/1.0"}) as client:
+                                 headers={"User-Agent": "Calibrate-LiveSync/1.0"}) as client:
         for start in range(0, len(all_slugs), BATCH_BOARDS):
             batch = all_slugs[start:start + BATCH_BOARDS]
             results = await fetch_batch(client, batch)

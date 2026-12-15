@@ -1,6 +1,6 @@
 """
 Generate 4 publication-quality 300-DPI architectural and algorithmic flowcharts
-for the comprehensive Turio technical documentation.
+for the comprehensive Calibrate technical documentation.
 """
 
 import os
@@ -23,7 +23,7 @@ def create_system_workflow_diagram(output_path):
     title_box = patches.FancyBboxPatch((5, 93), 90, 5, boxstyle="round,pad=0.5",
                                       facecolor="#164E63", edgecolor="none")
     ax.add_patch(title_box)
-    ax.text(50, 95.5, "TURIO: END-TO-END SYSTEM WORKFLOW ARCHITECTURE",
+    ax.text(50, 95.5, "CALIBRATE: END-TO-END SYSTEM WORKFLOW ARCHITECTURE",
             ha='center', va='center', color='#FFFFFF', fontsize=13, fontweight='bold')
 
     # Lane 1: Candidate Input & Parsing (Y: 76 to 90)
@@ -158,7 +158,7 @@ def create_matching_algorithm_diagram(output_path):
     # Title
     t_box = patches.FancyBboxPatch((5, 92), 90, 5.5, boxstyle="round,pad=0.5", facecolor="#164E63", edgecolor="none")
     ax.add_patch(t_box)
-    ax.text(50, 94.7, "TURIO: MULTI-STAGE HYBRID MATCHING & SCORING PIPELINE", ha='center', va='center', color='#FFFFFF', fontsize=12, fontweight='bold')
+    ax.text(50, 94.7, "CALIBRATE: MULTI-STAGE HYBRID MATCHING & SCORING PIPELINE", ha='center', va='center', color='#FFFFFF', fontsize=12, fontweight='bold')
 
     # Candidate Branch (Left)
     c_box = patches.FancyBboxPatch((8, 76), 36, 12, boxstyle="round,pad=0.5", facecolor="#F8FAFC", edgecolor="#164E63", linewidth=1.5)
@@ -232,7 +232,7 @@ def create_layout_parser_diagram(output_path):
     # Title
     t_box = patches.FancyBboxPatch((5, 92), 90, 5.5, boxstyle="round,pad=0.5", facecolor="#164E63", edgecolor="none")
     ax.add_patch(t_box)
-    ax.text(50, 94.7, "TURIO: LAYOUT-AWARE RESUME EXTRACTION ALGORITHM", ha='center', va='center', color='#FFFFFF', fontsize=12, fontweight='bold')
+    ax.text(50, 94.7, "CALIBRATE: LAYOUT-AWARE RESUME EXTRACTION ALGORITHM", ha='center', va='center', color='#FFFFFF', fontsize=12, fontweight='bold')
 
     steps = [
         ("Step 1: Word Bounding Box Extraction", 20, 78, "#334155", "pdfplumber extracts every word with coordinates: (x0, top, x1, bottom). Strict tolerances (x_tol=1, y_tol=3) prevent character drift."),
@@ -274,7 +274,7 @@ def create_fsm_diagram(output_path):
     title_box = patches.FancyBboxPatch((5, 45), 90, 5, boxstyle="round,pad=0.5",
                                       facecolor="#164E63", edgecolor="none")
     ax.add_patch(title_box)
-    ax.text(50, 47.5, "TURIO: FINITE STATE MACHINE (FSM) & ERROR RECOVERY LIFECYCLE",
+    ax.text(50, 47.5, "CALIBRATE: FINITE STATE MACHINE (FSM) & ERROR RECOVERY LIFECYCLE",
             ha='center', va='center', color='#FFFFFF', fontsize=11.5, fontweight='bold')
 
     states = [

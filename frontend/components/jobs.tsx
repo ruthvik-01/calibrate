@@ -174,10 +174,10 @@ export function Jobs({ initialTab = "all" }: { initialTab?: "all" | "matches" })
               }}
             />
           </div>
-          <GlassButton type="button" material="clear" size="sm" pull={pull} tempo={tempo} className={`turio-glass-secondary${showFilters ? " is-active" : ""}`} aria-expanded={showFilters} onClick={() => setShowFilters(v => !v)}>
+          <GlassButton type="button" material="clear" size="sm" pull={pull} tempo={tempo} className={`calibrate-glass-secondary${showFilters ? " is-active" : ""}`} aria-expanded={showFilters} onClick={() => setShowFilters(v => !v)}>
             Filters{showFilters ? " ▴" : " ▾"}
           </GlassButton>
-          <GlassButton material="tinted" size="sm" pull={pull} tempo={tempo} className="turio-glass-primary" type="submit">Search</GlassButton>
+          <GlassButton material="tinted" size="sm" pull={pull} tempo={tempo} className="calibrate-glass-primary" type="submit">Search</GlassButton>
         </div>
         {showFilters && (
           <div className="filters-expanded-row">
@@ -194,7 +194,7 @@ export function Jobs({ initialTab = "all" }: { initialTab?: "all" | "matches" })
             <p className="small muted" style={{ margin: 0 }}>Matching method</p>
             <p style={{ margin: "4px 0 0", fontWeight: 500 }}>SBERT semantic + structured signals</p>
           </div>
-          <GlassButton material="tinted" size="sm" pull={pull} tempo={tempo} className="turio-glass-primary" disabled={busy} onClick={generate}>{busy ? "Working…" : "Refresh my matches"}</GlassButton>
+          <GlassButton material="tinted" size="sm" pull={pull} tempo={tempo} className="calibrate-glass-primary" disabled={busy} onClick={generate}>{busy ? "Working…" : "Refresh my matches"}</GlassButton>
         </div>
       )}
     {error && <Notice kind="error">{error}</Notice>}{notice && <Notice>{notice}</Notice>}

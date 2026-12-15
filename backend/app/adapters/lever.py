@@ -1,4 +1,4 @@
-"""Lever job application adapter (TURIO-016)."""
+"""Lever job application adapter (CALIBRATE-016)."""
 
 async def apply_to_job(job_url: str, resume_url: str) -> str:
     return "manual_handoff"

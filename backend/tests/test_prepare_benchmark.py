@@ -66,7 +66,7 @@ def test_pool_matches_exhaustive_sampling_with_duplicates_and_invalid_rows(tmp_p
         if job is not None:
             normalized.setdefault(job.external_id, job)
     expected = sorted(normalized, key=lambda id: (
-        int(hashlib.sha256(("turio-benchmark-v1" + id).encode()).hexdigest(), 16), id
+        int(hashlib.sha256(("calibrate-benchmark-v1" + id).encode()).hexdigest(), 16), id
     ))[:50]
     calls = []
     original = job_normalize.normalize_row

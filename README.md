@@ -1,4 +1,4 @@
-# Turio
+# Calibrate
 
 **AI Agent for Resume-Based Job Matching and Intelligent Job Application**, a 4-2 final-year project.
 
@@ -88,7 +88,7 @@ From `backend/`, run:
 ```
 
 Default tests use isolated SQLite/storage fixtures and require neither a running PostgreSQL
-server nor Docker. Dedicated PostgreSQL integration tests use a separate `turio_test_` database.
+server nor Docker. Dedicated PostgreSQL integration tests use a separate `calibrate_test_` database.
 
 Frontend commands, from `frontend/`:
 
@@ -119,8 +119,8 @@ backend/.venv/Scripts/python scripts/download_model.py
 The checkpoint is pinned in `backend/app/ml/ranking.json`; inference defaults to local files.
 Missing assets fail explicitly. Baselines work without the optional model.
 
-- `TURIO_ML_SMOKE=1` enables the downloaded-model functional tests.
-- `TURIO_BROWSER_TESTS=1` enables intercepted native-browser fixtures after installing
+- `CALIBRATE_ML_SMOKE=1` enables the downloaded-model functional tests.
+- `CALIBRATE_BROWSER_TESTS=1` enables intercepted native-browser fixtures after installing
   `backend/requirements-browser.txt` and Chromium. These do not establish live employer support.
 - Do not enable live automation merely because a company appears in the inventory.
   Synthetic tests are not human effectiveness results.

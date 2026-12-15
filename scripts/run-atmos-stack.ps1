@@ -33,7 +33,7 @@ $settings = Get-Content -LiteralPath (Join-Path $native 'env.json') -Raw | Conve
 foreach ($entry in $settings.PSObject.Properties) {
     [Environment]::SetEnvironmentVariable($entry.Name, [string]$entry.Value, 'Process')
 }
-[Environment]::SetEnvironmentVariable('TURIO_UI_VERIFY', '1', 'Process')
+[Environment]::SetEnvironmentVariable('CALIBRATE_UI_VERIFY', '1', 'Process')
 [Environment]::SetEnvironmentVariable('INTERNAL_API_BASE_URL', 'http://127.0.0.1:18080/api/v1', 'Process')
 [Environment]::SetEnvironmentVariable('NODE_ENV', 'production', 'Process')
 

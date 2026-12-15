@@ -1,4 +1,4 @@
-# Turio — Full Bug & Optimization Audit
+# Calibrate — Full Bug & Optimization Audit
 Date: 2026-12-12 · Repo HEAD: 3306efe · Method: manual line-by-line read of core/, api/, services/, repositories/, models/, schemas/, adapters/, workers/, ml/ + frontend proxy/lib/component scan + runtime checks (pytest, npm audit, tsc, live alembic check, live smoke).
 Coverage note: all 4 delegated audit subagents died on provider stalls and produced nothing; the entire audit was done manually instead and is now complete across backend + frontend + migrations (see §G).
 

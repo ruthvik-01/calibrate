@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://turio.local/schemas/phase4-candidates.schema.json",
-  "title": "Turio Phase 4 anonymized candidate input",
+  "$id": "https://calibrate.local/schemas/phase4-candidates.schema.json",
+  "title": "Calibrate Phase 4 anonymized candidate input",
   "type": "array",
   "minItems": 10,
   "maxItems": 10,

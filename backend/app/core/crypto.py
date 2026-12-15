@@ -1,4 +1,4 @@
-"""Encrypted storage for OAuth tokens (TURIO-013)."""
+"""Encrypted storage for OAuth tokens (CALIBRATE-013)."""
 
 import os
 from typing import Optional

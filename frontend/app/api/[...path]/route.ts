@@ -13,12 +13,12 @@ function error(message: string, status: number) {
 }
 function setTokens(response: NextResponse, tokens: Tokens, secure: boolean) {
   const options = { httpOnly: true, sameSite: "lax" as const, secure, path: "/" };
-  response.cookies.set("turio_access", tokens.access_token, { ...options, maxAge: tokens.expires_in });
-  response.cookies.set("turio_refresh", tokens.refresh_token, { ...options, maxAge: 30 * 86400 });
+  response.cookies.set("calibrate_access", tokens.access_token, { ...options, maxAge: tokens.expires_in });
+  response.cookies.set("calibrate_refresh", tokens.refresh_token, { ...options, maxAge: 30 * 86400 });
 }
 function clearTokens(response: NextResponse) {
-  response.cookies.delete("turio_access");
-  response.cookies.delete("turio_refresh");
+  response.cookies.delete("calibrate_access");
+  response.cookies.delete("calibrate_refresh");
 }
 const CONFIGURED_PUBLIC_ORIGIN = process.env.APP_PUBLIC_ORIGIN
   ? new URL(process.env.APP_PUBLIC_ORIGIN).origin
@@ -68,8 +68,8 @@ async function proxy(request: NextRequest, context: { params: Promise<{ path: st
   const authAction = path[0] === "auth" ? path[1] : null;
   if (authAction === "refresh") return error("Sessions are refreshed by the server.", 404);
   let tokens: Tokens | null = null;
-  let access = request.cookies.get("turio_access")?.value;
-  const refreshToken = request.cookies.get("turio_refresh")?.value;
+  let access = request.cookies.get("calibrate_access")?.value;
+  const refreshToken = request.cookies.get("calibrate_refresh")?.value;
   try {
     let body: Uint8Array | undefined;
     if (request.body) {

@@ -16,12 +16,12 @@ from app.core.config import get_settings
 from app.core.errors import AppError
 
 pytestmark = pytest.mark.skipif(
-    os.environ.get("TURIO_BROWSER_TESTS") != "1",
+    os.environ.get("CALIBRATE_BROWSER_TESTS") != "1",
     reason="Opt-in isolated Browser Use/Chromium fixture tests.",
 )
 
-FORM_URL = "https://jobs.ashbyhq.com/1password/turio-local-fixture"
-ACTION_URL = "https://jobs.ashbyhq.com/1password/turio-fixture-submit"
+FORM_URL = "https://jobs.ashbyhq.com/1password/calibrate-local-fixture"
+ACTION_URL = "https://jobs.ashbyhq.com/1password/calibrate-fixture-submit"
 ORIGINAL_PDF = b"%PDF-1.4\nsynthetic-original-resume-bytes\n%%EOF\n"
 
 

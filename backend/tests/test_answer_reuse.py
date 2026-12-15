@@ -270,13 +270,13 @@ def test_name_employer_and_sponsorship_variants_map_and_dedupe():
         full_name="Ruthvik Reddy",
         experiences=[
             SimpleNamespace(company="Older Corp", is_current=False),
-            SimpleNamespace(company="Turio Labs", is_current=True),
+            SimpleNamespace(company="Calibrate Labs", is_current=True),
         ],
     )
     assert profile_value(SimpleNamespace(normalized_intent="first_name", input_type="text", options=[]), profile, "a@b.com", None) == "Ruthvik"
     assert profile_value(SimpleNamespace(normalized_intent="last_name", input_type="text", options=[]), profile, "a@b.com", None) == "Reddy"
     assert profile_value(SimpleNamespace(normalized_intent="full_name", input_type="text", options=[]), profile, "a@b.com", None) == "Ruthvik Reddy"
-    assert profile_value(SimpleNamespace(normalized_intent="current_employer", input_type="text", options=[]), profile, "a@b.com", None) == "Turio Labs"
+    assert profile_value(SimpleNamespace(normalized_intent="current_employer", input_type="text", options=[]), profile, "a@b.com", None) == "Calibrate Labs"
 
     single = SimpleNamespace(full_name="Cher", experiences=[])
     assert profile_value(SimpleNamespace(normalized_intent="last_name", input_type="text", options=[]), single, "a@b.com", None) is None

@@ -81,7 +81,7 @@ class GreenhouseBoardsAdapter:
         async with httpx.AsyncClient(
             timeout=self.timeout,
             follow_redirects=True,
-            headers={"User-Agent": "Turio-GreenhouseImporter/1.0"},
+            headers={"User-Agent": "Calibrate-GreenhouseImporter/1.0"},
         ) as client:
             tasks = [self.fetch_board(client, token, name) for token, name in self.boards]
             results = await asyncio.gather(*tasks, return_exceptions=True)

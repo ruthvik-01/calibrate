@@ -28,7 +28,7 @@ async def main(url, output, application_fixture=False):
         sentinel = await context.request.get(url + "/api/health/fixture")
         assert sentinel.status == 200, "Refusing to run against a non-fixture server."
         fixture = await sentinel.json()
-        assert fixture.get("fixture") == "turio-disposable-ui"
+        assert fixture.get("fixture") == "calibrate-disposable-ui"
         assert fixture["application_fixture"] == application_fixture
         page = await context.new_page()
         page.on("pageerror", lambda error: page_errors.append(str(error)))
@@ -48,8 +48,8 @@ async def main(url, output, application_fixture=False):
         checks.append("registration, PDF upload and profile edit")
         print("PASS: registration, PDF upload and profile edit", flush=True)
         cookies = await context.cookies()
-        assert {c["name"] for c in cookies if c["name"].startswith("turio_")} == {"turio_access", "turio_refresh"}
-        assert all(c["httpOnly"] and c["sameSite"] == "Lax" for c in cookies if c["name"].startswith("turio_"))
+        assert {c["name"] for c in cookies if c["name"].startswith("calibrate_")} == {"calibrate_access", "calibrate_refresh"}
+        assert all(c["httpOnly"] and c["sameSite"] == "Lax" for c in cookies if c["name"].startswith("calibrate_"))
         assert await page.evaluate("localStorage.length + sessionStorage.length") == 0
         checks.append("HTTP-only session cookies; no browser-storage tokens")
 
@@ -142,7 +142,7 @@ async def main(url, output, application_fixture=False):
         checks.append("cross-origin mutation rejected")
         await page.get_by_role("button", name="Sign out", exact=True).click()
         await page.wait_for_url(url + "/")
-        assert not any(c["name"].startswith("turio_") for c in await context.cookies())
+        assert not any(c["name"].startswith("calibrate_") for c in await context.cookies())
         checks.append("logout clears cookies")
         await page.evaluate("history.back()")
         await page.wait_for_url("**/login")

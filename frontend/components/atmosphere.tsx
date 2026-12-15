@@ -182,6 +182,6 @@ export function Atmosphere() {
   }, [visible, path, generation]);
   return <div ref={wrapperRef} className={`atmosphere${ready ? " is-rendered" : ""}`} aria-hidden="true">
     <canvas ref={canvas} className="volume-field" />
-    <svg className="atmosphere-grain" width="100%" height="100%" focusable="false"><defs><filter id="turio-grain"><feTurbulence type="fractalNoise" baseFrequency=".65" numOctaves="3" stitchTiles="stitch" /><feColorMatrix type="saturate" values="0" /></filter></defs><rect width="100%" height="100%" filter="url(#turio-grain)" /></svg>
+    <svg className="atmosphere-grain" width="100%" height="100%" focusable="false"><defs><filter id="calibrate-grain"><feTurbulence type="fractalNoise" baseFrequency=".65" numOctaves="3" stitchTiles="stitch" /><feColorMatrix type="saturate" values="0" /></filter></defs><rect width="100%" height="100%" filter="url(#calibrate-grain)" /></svg>
   </div>;
 }

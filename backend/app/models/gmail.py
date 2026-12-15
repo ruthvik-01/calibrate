@@ -1,4 +1,4 @@
-"""Gmail integration model (TURIO-017)."""
+"""Gmail integration model (CALIBRATE-017)."""
 
 import uuid
 from datetime import datetime

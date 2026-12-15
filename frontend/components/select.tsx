@@ -3,7 +3,7 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { GlassSelect } from "./liquid-glass/glass-select";
 import { useMobileGlass } from "@/lib/use-mobile-glass";
 
-const EMPTY_VALUE_SENTINEL = "__turio_empty__";
+const EMPTY_VALUE_SENTINEL = "__calibrate_empty__";
 
 export type SelectOption = { value: string; label: string; disabled?: boolean };
 

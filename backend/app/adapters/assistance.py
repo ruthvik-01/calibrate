@@ -121,7 +121,7 @@ async def assistance(session, user_id):
         yield op
         return
     engine = session.bind
-    key = int.from_bytes(hashlib.sha256(f"turio:ai:{user_id}".encode()).digest()[:8], "big", signed=True)
+    key = int.from_bytes(hashlib.sha256(f"calibrate:ai:{user_id}".encode()).digest()[:8], "big", signed=True)
     if engine.dialect.name != "postgresql":
         active = _local_active.setdefault(engine, set())
         if key in active:

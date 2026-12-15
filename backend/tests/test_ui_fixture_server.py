@@ -11,20 +11,20 @@ SERVER = Path(__file__).with_name("ui_server.py")
 
 
 def test_ui_server_refuses_unflagged_start(monkeypatch):
-    monkeypatch.delenv("TURIO_UI_TEST", raising=False)
+    monkeypatch.delenv("CALIBRATE_UI_TEST", raising=False)
     with pytest.raises(RuntimeError, match="Do not deploy"):
         runpy.run_path(str(SERVER))
 
 
 async def test_ui_fixture_preparation_requires_explicit_approval(monkeypatch, make_pdf):
-    monkeypatch.setenv("TURIO_UI_TEST", "1")
-    monkeypatch.setenv("TURIO_UI_APPLICATION_FIXTURE", "1")
+    monkeypatch.setenv("CALIBRATE_UI_TEST", "1")
+    monkeypatch.setenv("CALIBRATE_UI_APPLICATION_FIXTURE", "1")
     fixture = runpy.run_path(str(SERVER))
     app = fixture["app"]
     async with app.router.lifespan_context(app):
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
             sentinel = (await client.get("/api/v1/health/fixture")).json()
-            assert sentinel["fixture"] == "turio-disposable-ui"
+            assert sentinel["fixture"] == "calibrate-disposable-ui"
             assert sentinel["application_fixture"] and sentinel["submissions"] == 0
             headers = await auth_headers(client)
             uploaded = await upload_resume(client, headers, make_pdf(RESUME_TEXT))

@@ -14,7 +14,7 @@ const FLOW_STEPS: FlowStepItem[] = [
     index: "01",
     legend: "Resume",
     title: "Upload your resume",
-    body: "Drop in your PDF once. Turio extracts your skills, roles, and experience locally—unknown fields stay blank and nothing is fabricated.",
+    body: "Drop in your PDF once. Calibrate extracts your skills, roles, and experience locally—unknown fields stay blank and nothing is fabricated.",
   },
   {
     index: "02",

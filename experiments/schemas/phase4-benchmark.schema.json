@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://turio.local/schemas/phase4-benchmark.schema.json",
-  "title": "Turio Phase 4 human-annotated ranking benchmark",
+  "$id": "https://calibrate.local/schemas/phase4-benchmark.schema.json",
+  "title": "Calibrate Phase 4 human-annotated ranking benchmark",
   "type": "object",
   "required": ["dataset_version", "annotation_version", "split", "source_name", "consent_confirmed", "sampling_seed", "protocol", "candidates"],
   "properties": {

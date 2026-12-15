@@ -9,8 +9,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from uuid import UUID
 
-if os.environ.get("TURIO_UI_TEST") != "1":
-    raise RuntimeError("This fixture server requires TURIO_UI_TEST=1. Do not deploy it.")
+if os.environ.get("CALIBRATE_UI_TEST") != "1":
+    raise RuntimeError("This fixture server requires CALIBRATE_UI_TEST=1. Do not deploy it.")
 
 from conftest import InMemoryStorage  # noqa: E402; supplies test-only settings
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
@@ -27,7 +27,7 @@ from support import job_row, write_jobs_csv
 
 @asynccontextmanager
 async def lifespan(app):
-    with TemporaryDirectory(prefix="turio-ui-fixture-") as directory:
+    with TemporaryDirectory(prefix="calibrate-ui-fixture-") as directory:
         engine = create_async_engine(f"sqlite+aiosqlite:///{Path(directory).as_posix()}/fixture.db")
         factory = async_sessionmaker(engine, expire_on_commit=False)
         async with engine.begin() as connection:
@@ -43,7 +43,7 @@ async def lifespan(app):
         old_path, old_poll = settings.job_dataset_path, settings.worker_poll_seconds
         settings.job_dataset_path, settings.worker_poll_seconds = str(path), 0.05
         worker = asyncio.create_task(serve(factory, "ui-fixture-worker"))
-        print("TURIO UI FIXTURE: disposable SQLite and in-memory storage; NOT PostgreSQL verification.", flush=True)
+        print("CALIBRATE UI FIXTURE: disposable SQLite and in-memory storage; NOT PostgreSQL verification.", flush=True)
         try:
             yield
         finally:
@@ -58,7 +58,7 @@ app.router.lifespan_context = lifespan
 storage = InMemoryStorage()
 app.dependency_overrides[get_storage] = lambda: storage
 
-application_fixture = os.environ.get("TURIO_UI_APPLICATION_FIXTURE") == "1"
+application_fixture = os.environ.get("CALIBRATE_UI_APPLICATION_FIXTURE") == "1"
 
 if application_fixture:
     from test_applications import FakeAdapter, FORM
@@ -94,6 +94,6 @@ if application_fixture:
 
 @app.get("/api/v1/health/fixture")
 async def fixture_info():
-    return {"fixture": "turio-disposable-ui", "application_fixture": application_fixture,
+    return {"fixture": "calibrate-disposable-ui", "application_fixture": application_fixture,
             "submissions": len(adapter.submissions) if application_fixture else 0,
             "resume_writes": len(storage.put_calls), "resume_reads": len(storage.get_calls)}

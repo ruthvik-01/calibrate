@@ -46,7 +46,7 @@ class Settings(BaseSettings):
     job_ingest_batch_size: int = 1000
 
     ranking_config_path: str = str(Path(__file__).resolve().parents[1] / "ml" / "ranking.json")
-    # SBERT model configuration (TURIO-011)
+    # SBERT model configuration (CALIBRATE-011)
     model_name: str = "all-MiniLM-L6-v2"
     model_revision: str = "main"
     model_cache_path: str = str(Path(__file__).resolve().parents[2] / ".model-cache")

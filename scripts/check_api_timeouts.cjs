@@ -31,7 +31,7 @@ AbortSignal.timeout = milliseconds => { budgets.push(milliseconds); return timeo
         if (failure) throw new DOMException('Fixture upstream timeout', 'TimeoutError');
         return Response.json({ data: { fixture: true }, error: null });
       };
-      const request = new NextRequest('http://127.0.0.1:13000/api/profiles/me', { headers: { cookie: `turio_access=fixture-old; turio_refresh=fixture-${failure}` } });
+      const request = new NextRequest('http://127.0.0.1:13000/api/profiles/me', { headers: { cookie: `calibrate_access=fixture-old; calibrate_refresh=fixture-${failure}` } });
       const response = await proxy.GET(request, { params: Promise.resolve({ path: ['profiles', 'me'] }) });
       assert.equal(calls, 3);
       assert.equal(response.status, failure ? 503 : 200);

@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Import live jobs from public Greenhouse job boards into Turio.
+"""Import live jobs from public Greenhouse job boards into Calibrate.
 
 Usage, from the repository root:
 
@@ -42,7 +42,7 @@ from app.services.job_ingestion import ingest_records  # noqa: E402
 
 
 def parse_args(argv: list[str]) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Import live Greenhouse jobs into Turio.")
+    parser = argparse.ArgumentParser(description="Import live Greenhouse jobs into Calibrate.")
     parser.add_argument(
         "--boards",
         default=",".join(token for token, _ in DEFAULT_GREENHOUSE_BOARDS),

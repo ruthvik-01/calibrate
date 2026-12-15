@@ -17,13 +17,13 @@ def automatic_supported(form):
 
 
 def require_available(page):
-    reason = getattr(page, "_turio_hosted_unavailable", None)
+    reason = getattr(page, "_calibrate_hosted_unavailable", None)
     if reason:
         raise AppError("JOB_UNAVAILABLE", reason, 404)
 
 
 def bind_metadata(page, url):
-    page._turio_metadata_ready = asyncio.Event()
+    page._calibrate_metadata_ready = asyncio.Event()
 
     async def receive(response):
         if not public_read(response.request, url) or response.request.post_data_json["operationName"] != "ApiJobPosting":
@@ -34,27 +34,27 @@ def bind_metadata(page, url):
                 return
             posting = payload["data"]["jobPosting"]
             if posting is None:
-                page._turio_hosted_unavailable = "The employer has removed this posting. It has been hidden from active jobs."
+                page._calibrate_hosted_unavailable = "The employer has removed this posting. It has been hidden from active jobs."
                 return
             deadline = posting.get("applicationDeadline")
             if deadline:
                 parsed = datetime.fromisoformat(deadline.replace("Z", "+00:00"))
                 if parsed.tzinfo is not None and parsed < datetime.now(timezone.utc):
-                    page._turio_hosted_unavailable = "The employer's application deadline has passed. It has been hidden from active jobs."
+                    page._calibrate_hosted_unavailable = "The employer's application deadline has passed. It has been hidden from active jobs."
                     return
             form = posting["applicationForm"]
             forms = [form, *(posting.get("surveyForms") or [])]
-            page._turio_hosted_forms = forms
+            page._calibrate_hosted_forms = forms
             form = {**form, "sections": list(form["sections"])}
-            form["sections"] = [{**s, "_turio_form_index": index} for index, group in enumerate(forms) for s in group.get("sections") or []]
-            form["_turio_form_controls"] = ([{"definition_id": f.get("sourceFormDefinitionId"), "controls": f.get("formControls", [])} for f in forms]
+            form["sections"] = [{**s, "_calibrate_form_index": index} for index, group in enumerate(forms) for s in group.get("sections") or []]
+            form["_calibrate_form_controls"] = ([{"definition_id": f.get("sourceFormDefinitionId"), "controls": f.get("formControls", [])} for f in forms]
                                             if any(f.get("formControls") for f in forms) else [])
-            form["_turio_notice_id"] = (posting.get("automatedProcessingLegalNotice") or {}).get("automatedProcessingLegalNoticeRuleId")
-            page._turio_hosted_form = form
+            form["_calibrate_notice_id"] = (posting.get("automatedProcessingLegalNotice") or {}).get("automatedProcessingLegalNoticeRuleId")
+            page._calibrate_hosted_form = form
         except (ValueError, KeyError, TypeError, AttributeError):
             pass
         finally:
-            page._turio_metadata_ready.set()
+            page._calibrate_metadata_ready.set()
     page.on("response", receive)
 
 
@@ -140,7 +140,7 @@ INSPECT_HOSTED = r"""metadata => {
         || (!field.isMany && field.type === 'MultiValueSelect' && field.selectableValues?.length > 0);
       fields.push({field_key:key,name:key,label:title,input_type:type,required:!!entry.isRequired,
         source_locator:source,options,control_kind:kind,help_text:help.join(' ') || null,
-        hosted_type:field.type,form_index:section._turio_form_index || 0,rpc_supported:!!supported,
+        hosted_type:field.type,form_index:section._calibrate_form_index || 0,rpc_supported:!!supported,
         selectable_values:field.selectableValues || [],location_types:field.locationTypes || null});
     }
   }
@@ -149,21 +149,21 @@ INSPECT_HOSTED = r"""metadata => {
   const keys = new Set(fields.map(f=>f.field_key));
   if ([...document.querySelectorAll('[data-field-path]')].some(el=>visible(el) && !keys.has(el.dataset.fieldPath)))
     return {error:'The page contains a field missing from its public form schema. Continue manually.'};
-  const forms = metadata._turio_form_controls || [];
+  const forms = metadata._calibrate_form_controls || [];
   const supported = forms.length > 0 && forms.every(f=>f.controls.length === 1 && f.controls[0].identifier && /^submit$/i.test(f.controls[0].title))
     && fields.every(f=>!f.required || f.rpc_supported);
   const stableForms = forms.map(f=>({definition_id:f.definition_id,controls:f.controls.map(c=>({title:c.title}))}));
   return {version:'ashby-hosted-v1',definition_id:metadata.sourceFormDefinitionId || null,fields,
     manual_submission_required:!supported,submission_transport:supported ? 'ashby-hosted-v2' : null,
-    schema_contract_version:supported ? 'stable-actions-v1' : null,form_controls:stableForms,notice_id:metadata._turio_notice_id || null};
+    schema_contract_version:supported ? 'stable-actions-v1' : null,form_controls:stableForms,notice_id:metadata._calibrate_notice_id || null};
 }"""
 
 
 async def schema(page):
-    if hasattr(page, "_turio_metadata_ready"):
-        await asyncio.wait_for(page._turio_metadata_ready.wait(), 15)
+    if hasattr(page, "_calibrate_metadata_ready"):
+        await asyncio.wait_for(page._calibrate_metadata_ready.wait(), 15)
     require_available(page)
-    metadata = getattr(page, "_turio_hosted_form", None)
+    metadata = getattr(page, "_calibrate_hosted_form", None)
     if not metadata:
         raise AppError("UNSUPPORTED_APPLICATION", "The hosted application form could not be read. The posting may have expired.", 422)
     # Include optional survey questions; never silently omit a rendered section.

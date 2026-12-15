@@ -44,7 +44,7 @@ def test_public_read_requires_exact_query_and_public_variables():
     assert not ashby_hosted.public_read(request, URL)
 
 
-@pytest.mark.skipif(os.environ.get("TURIO_BROWSER_TESTS") != "1", reason="Opt-in isolated Chromium fixture.")
+@pytest.mark.skipif(os.environ.get("CALIBRATE_BROWSER_TESTS") != "1", reason="Opt-in isolated Chromium fixture.")
 async def test_hosted_fill_reuses_original_file_and_leaves_custom_controls_and_submit_to_user():
     async with async_playwright() as driver:
         browser = await driver.chromium.launch(headless=True)
@@ -55,9 +55,9 @@ async def test_hosted_fill_reuses_original_file_and_leaves_custom_controls_and_s
             await route.abort()
         await page.route("**/*", deny)
         await page.set_content(HTML)
-        page._turio_hosted_form = copy.deepcopy(METADATA)
+        page._calibrate_hosted_form = copy.deepcopy(METADATA)
         schema = await ashby_hosted.schema(page)
-        page._turio_hosted_form["id"] = "fresh-render-id"
+        page._calibrate_hosted_form["id"] = "fresh-render-id"
         assert await ashby_hosted.schema(page) == schema
         assert len(schema["fields"]) == 6
         assert next(f for f in schema["fields"] if f["field_key"] == "location")["required"] is True
@@ -82,7 +82,7 @@ async def test_hosted_fill_reuses_original_file_and_leaves_custom_controls_and_s
         await browser.close()
 
 
-@pytest.mark.skipif(os.environ.get("TURIO_BROWSER_TESTS") != "1", reason="Opt-in isolated Chromium fixture.")
+@pytest.mark.skipif(os.environ.get("CALIBRATE_BROWSER_TESTS") != "1", reason="Opt-in isolated Chromium fixture.")
 async def test_default_radio_values_have_distinct_reviewed_choices():
     async with async_playwright() as driver:
         browser = await driver.chromium.launch(headless=True)
@@ -91,7 +91,7 @@ async def test_default_radio_values_have_distinct_reviewed_choices():
             await page.set_content('<div data-field-path=source><label>How did you hear about this role</label>'
                 '<label><input type=radio name=source>JobStash</label>'
                 '<label><input type=radio name=source>Other</label></div>')
-            page._turio_hosted_form = {"sections": [{"fieldEntries": [{"field": {
+            page._calibrate_hosted_form = {"sections": [{"fieldEntries": [{"field": {
                 "path": "source", "title": "How did you hear about this role", "type": "Enum"}, "isRequired": True}]}]}
             schema = await ashby_hosted.schema(page)
             assert schema["fields"][0]["options"] == [{"value": "JobStash", "label": "JobStash"}, {"value": "Other", "label": "Other"}]
@@ -102,7 +102,7 @@ async def test_default_radio_values_have_distinct_reviewed_choices():
             await browser.close()
 
 
-@pytest.mark.skipif(os.environ.get("TURIO_BROWSER_TESTS") != "1", reason="Opt-in isolated Chromium fixture.")
+@pytest.mark.skipif(os.environ.get("CALIBRATE_BROWSER_TESTS") != "1", reason="Opt-in isolated Chromium fixture.")
 async def test_unanswered_optional_controls_are_left_untouched():
     async with async_playwright() as driver:
         browser = await driver.chromium.launch(headless=True)
@@ -111,7 +111,7 @@ async def test_unanswered_optional_controls_are_left_untouched():
             await page.set_content('<div data-field-path=name><label>Name</label><input id=name></div>'
                 '<div data-field-path=website><label>Website</label><input value="Employer default"></div>'
                 '<div data-field-path=location><label>Location</label><input role=combobox></div>')
-            page._turio_hosted_form = {"sections": [{"fieldEntries": [{"field": {"path": key, "title": key, "type": "String"},
+            page._calibrate_hosted_form = {"sections": [{"fieldEntries": [{"field": {"path": key, "title": key, "type": "String"},
                 "isRequired": key == "name"} for key in ["name", "website", "location"]]}]}
             schema = await ashby_hosted.schema(page)
             manual = await ashby_hosted.fill(page, {"schema": schema, "resume_id": None, "answers": {"name": "Synthetic Candidate"}}, None)
@@ -121,14 +121,14 @@ async def test_unanswered_optional_controls_are_left_untouched():
             await browser.close()
 
 
-@pytest.mark.skipif(os.environ.get("TURIO_BROWSER_TESTS") != "1", reason="Opt-in isolated Chromium fixture.")
+@pytest.mark.skipif(os.environ.get("CALIBRATE_BROWSER_TESTS") != "1", reason="Opt-in isolated Chromium fixture.")
 async def test_hosted_salary_instruction_is_preserved_in_schema():
     async with async_playwright() as driver:
         browser = await driver.chromium.launch(headless=True)
         try:
             page = await browser.new_page()
             await page.set_content('<div data-field-path=salary><label>Expected salary</label><input placeholder="Numbers only"></div>')
-            page._turio_hosted_form = {"sections": [{"fieldEntries": [{"field": {"path": "salary", "title": "Expected salary", "type": "String"},
+            page._calibrate_hosted_form = {"sections": [{"fieldEntries": [{"field": {"path": "salary", "title": "Expected salary", "type": "String"},
                 "descriptionHtml": "<p>Annual amount in USD</p>", "isRequired": True}]}]}
             schema = await ashby_hosted.schema(page)
             assert "Annual amount in USD" in (schema["fields"][0].get("help_text") or "")
@@ -137,7 +137,7 @@ async def test_hosted_salary_instruction_is_preserved_in_schema():
             await browser.close()
 
 
-@pytest.mark.skipif(os.environ.get("TURIO_BROWSER_TESTS") != "1", reason="Opt-in isolated visible Chromium fixture.")
+@pytest.mark.skipif(os.environ.get("CALIBRATE_BROWSER_TESTS") != "1", reason="Opt-in isolated visible Chromium fixture.")
 async def test_visible_handoff_fills_then_waits_for_user_without_submitting(monkeypatch):
     from app.adapters import ashby_handoff
     from app.core.config import get_settings
@@ -168,7 +168,7 @@ async def test_visible_handoff_fills_then_waits_for_user_without_submitting(monk
         browser = await driver.chromium.launch(headless=True)
         page = await browser.new_page()
         await page.set_content(HTML)
-        page._turio_hosted_form = copy.deepcopy(METADATA)
+        page._calibrate_hosted_form = copy.deepcopy(METADATA)
         schema_value = await ashby_hosted.schema(page)
         await browser.close()
     browsers.clear()
@@ -196,7 +196,7 @@ async def test_visible_handoff_fills_then_waits_for_user_without_submitting(monk
     assert not browsers[0].is_connected()
 
 
-@pytest.mark.skipif(os.environ.get("TURIO_BROWSER_TESTS") != "1", reason="Opt-in isolated visible subprocess fixture.")
+@pytest.mark.skipif(os.environ.get("CALIBRATE_BROWSER_TESTS") != "1", reason="Opt-in isolated visible subprocess fixture.")
 async def test_approved_handoff_uses_real_process_protocol_and_original_bytes(monkeypatch):
     from app.adapters import ashby
     from app.core.config import get_settings
@@ -206,7 +206,7 @@ async def test_approved_handoff_uses_real_process_protocol_and_original_bytes(mo
         browser = await driver.chromium.launch(headless=True)
         page = await browser.new_page()
         await page.set_content(HTML)
-        page._turio_hosted_form = copy.deepcopy(METADATA)
+        page._calibrate_hosted_form = copy.deepcopy(METADATA)
         schema_value = await ashby_hosted.schema(page)
         await browser.close()
     original_popen = ashby.subprocess.Popen

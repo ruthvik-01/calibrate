@@ -11,7 +11,7 @@ from app.adapters.native_submission import FileProof, parse_native_body
 from app.core.errors import AppError
 from test_browser_adapter import site, FORM_URL, ORIGINAL_PDF
 
-pytestmark = pytest.mark.skipif(os.environ.get("TURIO_BROWSER_TESTS") != "1", reason="Isolated Chromium transport fixture.")
+pytestmark = pytest.mark.skipif(os.environ.get("CALIBRATE_BROWSER_TESTS") != "1", reason="Isolated Chromium transport fixture.")
 
 
 class HostedSite:
@@ -41,7 +41,7 @@ class HostedSite:
 
     def html(self):
         public = {"operationName": "ApiJobPosting", "query": PUBLIC_QUERIES["ApiJobPosting"],
-                  "variables": {"organizationHostedJobsPageName": "1password", "jobPostingId": "turio-local-fixture"}}
+                  "variables": {"organizationHostedJobsPageName": "1password", "jobPostingId": "calibrate-local-fixture"}}
         fields = '<div data-field-path=name><label>Full name</label><input></div>' \
                  '<div data-field-path=email><label>Email</label><input type=email></div>' \
                  '<div data-field-path=resume><label>Resume</label><input type=file></div>' \
@@ -57,7 +57,7 @@ class HostedSite:
             .then(r=>r.json()).then(r=>window.posting=r.data.jobPosting);
           async function submitFixture() {{
             const main=window.posting.applicationForm;
-            const variables={{organizationHostedJobsPageName:'1password',jobPostingId:'turio-local-fixture',recaptchaToken:'site-generated-fixture-token'}};
+            const variables={{organizationHostedJobsPageName:'1password',jobPostingId:'calibrate-local-fixture',recaptchaToken:'site-generated-fixture-token'}};
             if ({json.dumps(self.surveys)}) Object.assign(variables,{{applicationFormRenderIdentifier:main.id,applicationFormDefinitionIdentifier:main.sourceFormDefinitionId,
               applicationFormActionIdentifier:main.formControls[0].identifier,surveyIdentifiers:window.posting.surveyForms.map(f=>({{formRenderId:f.id,sourceFormDefinitionId:f.sourceFormDefinitionId,actionIdentifier:f.formControls[0].identifier}}))}});
             else Object.assign(variables,{{formRenderIdentifier:main.id,formDefinitionIdentifier:main.sourceFormDefinitionId,actionIdentifier:main.formControls[0].identifier}});
@@ -173,13 +173,13 @@ async def test_blocked_later_rpc_does_not_invalidate_accepted_form_update(site):
     adapter = site.adapter()
     async with adapter.page(FORM_URL) as (page, gate):
         await adapter.schema(page)
-        form = page._turio_hosted_forms[0]
+        form = page._calibrate_hosted_forms[0]
         await page.evaluate("""() => {
           const original = window.fetch.bind(window);
           window.fetch = async (url, options) => {
             const response = await original(url, options);
-            if (String(url).includes('op=ApiSetFormValue') && !window.turioNoiseSent) {
-              window.turioNoiseSent = true;
+            if (String(url).includes('op=ApiSetFormValue') && !window.calibrateNoiseSent) {
+              window.calibrateNoiseSent = true;
               const body = JSON.parse(options.body);
               body.variables.value = 'Unapproved extra answer';
               await original(url, {...options, body:JSON.stringify(body)}).catch(() => {});

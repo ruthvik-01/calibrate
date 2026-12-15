@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Purge expired or closed unreferenced jobs from Turio's database.
+"""Purge expired or closed unreferenced jobs from Calibrate's database.
 
 Usage, from the repository root:
 

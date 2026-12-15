@@ -8,10 +8,10 @@ the environment.
 
 import os
 
-os.environ.setdefault("DATABASE_URL", "postgresql+psycopg://turio:turio@127.0.0.1:1/turio")
+os.environ.setdefault("DATABASE_URL", "postgresql+psycopg://calibrate:calibrate@127.0.0.1:1/calibrate")
 os.environ.setdefault("SECRET_KEY", "test-only-secret-key-never-used-outside-tests")
 os.environ.setdefault("OBJECT_STORAGE_ENDPOINT", "http://object-storage.invalid:9000")
-os.environ.setdefault("OBJECT_STORAGE_BUCKET", "turio-test")
+os.environ.setdefault("OBJECT_STORAGE_BUCKET", "calibrate-test")
 os.environ.setdefault("OBJECT_STORAGE_ACCESS_KEY", "test-access-key")
 os.environ.setdefault("OBJECT_STORAGE_SECRET_KEY", "test-secret-key")
 os.environ.setdefault("ALLOW_INSECURE_DEV", "true")
@@ -39,7 +39,7 @@ from app.models import Base  # noqa: E402
 from app.services.resume_parser import ParsedResume  # noqa: E402
 
 # Port 1 is closed, so connecting fails immediately rather than hanging.
-UNREACHABLE_DATABASE_URL = "postgresql+psycopg://turio:turio@127.0.0.1:1/turio"
+UNREACHABLE_DATABASE_URL = "postgresql+psycopg://calibrate:calibrate@127.0.0.1:1/calibrate"
 
 
 class InMemoryStorage:
@@ -172,11 +172,11 @@ async def database_engine(tmp_path: Path) -> AsyncIterator[AsyncEngine]:
     database. PostgreSQL is the deployment target; SQLite stands in here so
     that the suite runs without a container runtime.
     """
-    postgres = os.environ.get("TURIO_TEST_DATABASE_URL")
+    postgres = os.environ.get("CALIBRATE_TEST_DATABASE_URL")
     if postgres:
         url = make_url(postgres)
-        if url.get_backend_name() != "postgresql" or not (url.database or "").startswith("turio_test_"):
-            raise RuntimeError("PostgreSQL tests require an explicitly named turio_test_ database.")
+        if url.get_backend_name() != "postgresql" or not (url.database or "").startswith("calibrate_test_"):
+            raise RuntimeError("PostgreSQL tests require an explicitly named calibrate_test_ database.")
         schema = "test_" + uuid4().hex
         admin = create_async_engine(url)
         async with admin.begin() as connection:
@@ -193,7 +193,7 @@ async def database_engine(tmp_path: Path) -> AsyncIterator[AsyncEngine]:
                 await connection.execute(DropSchema(schema, cascade=True))
             await admin.dispose()
         return
-    url = f"sqlite+aiosqlite:///{(tmp_path / 'turio-test.db').as_posix()}"
+    url = f"sqlite+aiosqlite:///{(tmp_path / 'calibrate-test.db').as_posix()}"
     engine = create_async_engine(url)
     async with engine.begin() as connection:
         await connection.run_sync(Base.metadata.create_all)

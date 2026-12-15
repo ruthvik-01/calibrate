@@ -2940,7 +2940,7 @@ summary:active {
     }
 }
 
-/* How Turio works modal overlay (softui.md §5) */
+/* How Calibrate works modal overlay (softui.md §5) */
 .modal-backdrop {
     position: fixed;
     inset: 0;
@@ -3306,8 +3306,8 @@ summary:active {
     }
 }
 
-/* Liquid Glass Turio Theme & Mobile Touch Optimization */
-.turio-glass-primary {
+/* Liquid Glass Calibrate Theme & Mobile Touch Optimization */
+.calibrate-glass-primary {
     background: #2b2623;
     color: #ffffff;
     border-color: rgba(43, 38, 35, 0.18);
@@ -3315,39 +3315,39 @@ summary:active {
     transition: transform var(--motion-fast) var(--ease-out), box-shadow var(--motion-ui) var(--ease-out);
 }
 
-:root[data-theme="dark"] .turio-glass-primary {
+:root[data-theme="dark"] .calibrate-glass-primary {
     background: #f4f4f5;
     color: #09090b;
     border-color: rgba(255, 255, 255, 0.22);
 }
 
 @media (prefers-color-scheme: dark) {
-    :root:not([data-theme="light"]) .turio-glass-primary {
+    :root:not([data-theme="light"]) .calibrate-glass-primary {
         background: #f4f4f5;
         color: #09090b;
         border-color: rgba(255, 255, 255, 0.22);
     }
 }
 
-.turio-glass-secondary {
+.calibrate-glass-secondary {
     background: rgba(245, 241, 236, 0.72);
     color: var(--text);
     border-color: var(--border-ui);
 }
 
-:root[data-theme="dark"] .turio-glass-secondary {
+:root[data-theme="dark"] .calibrate-glass-secondary {
     background: rgba(39, 39, 42, 0.72);
     color: var(--text);
 }
 
 @media (prefers-color-scheme: dark) {
-    :root:not([data-theme="light"]) .turio-glass-secondary {
+    :root:not([data-theme="light"]) .calibrate-glass-secondary {
         background: rgba(39, 39, 42, 0.72);
         color: var(--text);
     }
 }
 
-.turio-glass-dialog {
+.calibrate-glass-dialog {
     max-width: min(760px, calc(100vw - 24px)) !important;
     width: 100% !important;
     max-height: 85dvh;
@@ -3366,7 +3366,7 @@ summary:active {
         min-height: 44px;
     }
 
-    .turio-glass-dialog {
+    .calibrate-glass-dialog {
         padding: 20px 18px !important;
         border-radius: 28px !important;
     }

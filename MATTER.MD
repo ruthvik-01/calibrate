@@ -1,7 +1,7 @@
 
 # Minimalist Design: How to Reduce "Matter" (Content and Clutter)
 
-A practical guide to making an interface feel minimal by reducing what competes for attention. Written with your Turio screens (Home, Jobs) in mind, so every section ends in something you can apply.
+A practical guide to making an interface feel minimal by reducing what competes for attention. Written with your Calibrate screens (Home, Jobs) in mind, so every section ends in something you can apply.
 
 ---
 
@@ -13,7 +13,7 @@ A working definition:
 
 > A minimalist screen has **one thing that matters most**, a **few things that support it**, and **everything else out of sight until needed**.
 
-Your Turio screens feel heavy because many elements look *equally important*: heading, subtitle, two buttons, four stat boxes and a chart all shout at the same volume. Minimalism fixes that by creating **hierarchy**, not just by deleting.
+Your Calibrate screens feel heavy because many elements look *equally important*: heading, subtitle, two buttons, four stat boxes and a chart all shout at the same volume. Minimalism fixes that by creating **hierarchy**, not just by deleting.
 
 ---
 
@@ -56,7 +56,7 @@ Do the audit with the screen in front of you and a pen: mark each element Keep /
 
 Make one action obviously dominant (filled button). Everything else becomes a quiet text link or lives in a menu.
 
-- Turio Home: **Browse jobs** is primary. "Update profile" moves to the avatar menu.
+- Calibrate Home: **Browse jobs** is primary. "Update profile" moves to the avatar menu.
 - Two equal buttons side by side make the user pause and choose.
 
 ### 4.2 Progressive disclosure
@@ -68,7 +68,7 @@ Progressive disclosure means showing the primary options by default and deferrin
 - You must get the **split** right: the common stuff up front, the rare stuff behind a clearly visible control.
 - If hidden features are hard to find, you've gone too far. Place the "more options" control where users can see it.
 
-Turio examples:
+Calibrate examples:
 
 | Currently visible                                      | Better                                        |
 | ------------------------------------------------------ | --------------------------------------------- |
@@ -158,7 +158,7 @@ This section is my own assessment from looking at many generated interfaces, not
 
 ---
 
-## 7. Applying it to Turio
+## 7. Applying it to Calibrate
 
 ### Home: before and after
 
@@ -171,7 +171,7 @@ This section is my own assessment from looking at many generated interfaces, not
 | Floating nav covers content         | Bottom padding so nothing is hidden              |
 
 ```
-Turio                                  (R)
+Calibrate                                  (R)
 
 Pitchika, 7 applications in progress
 
@@ -197,7 +197,7 @@ New matches                       2
 | Long "Bulk applications" paragraph              | Title, one line, "How it works" link                        |
 
 ```
-Turio                                  (R)
+Calibrate                                  (R)
 
 [ Search jobs                      ] [Filters]
 
@@ -339,7 +339,7 @@ btn.addEventListener('click', () => {
 
 ## 11. Practice
 
-1. **Audit exercise:** screenshot each Turio screen, mark Keep / Hide / Delete on every element, then rebuild with only "Keep".
+1. **Audit exercise:** screenshot each Calibrate screen, mark Keep / Hide / Delete on every element, then rebuild with only "Keep".
 2. **Content budget:** write the budget (section 5) for Home and Jobs before touching code.
 3. **A/B compare:** build the before and after side by side and ask two friends which they'd rather use and why.
 4. **Teardown:** pick Linear or Things 3, count the elements on one screen, and note which of the techniques in section 4 they use.

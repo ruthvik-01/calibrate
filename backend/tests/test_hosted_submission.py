@@ -11,7 +11,7 @@ from app.core.errors import AppError
 from test_applications import FORM, flow
 
 
-@pytest.mark.skipif(os.environ.get("TURIO_BROWSER_TESTS") != "1", reason="Isolated Chromium fixture.")
+@pytest.mark.skipif(os.environ.get("CALIBRATE_BROWSER_TESTS") != "1", reason="Isolated Chromium fixture.")
 async def test_blank_consent_title_uses_public_name_and_preserves_question():
     async with async_playwright() as driver:
         browser = await driver.chromium.launch(headless=True)
@@ -19,7 +19,7 @@ async def test_blank_consent_title_uses_public_name_and_preserves_question():
             page = await browser.new_page()
             await page.set_content('<div data-field-path=consent><label></label><p>May we contact you for one year?</p>'
                                    '<label><input type=checkbox>I agree</label></div>')
-            page._turio_hosted_form = {"sections": [{"fieldEntries": [{"field": {
+            page._calibrate_hosted_form = {"sections": [{"fieldEntries": [{"field": {
                 "path": "consent", "title": "", "humanReadablePath": "Future Contact Consent", "type": "MultiValueSelect",
                 "selectableValues": [{"value": "data_consent_ack", "label": "I agree"}]},
                 "descriptionHtml": "<p>May we contact you for one year?</p>", "isRequired": False}]}]}
@@ -31,14 +31,14 @@ async def test_blank_consent_title_uses_public_name_and_preserves_question():
             await browser.close()
 
 
-@pytest.mark.skipif(os.environ.get("TURIO_BROWSER_TESTS") != "1", reason="Isolated Chromium fixture.")
+@pytest.mark.skipif(os.environ.get("CALIBRATE_BROWSER_TESTS") != "1", reason="Isolated Chromium fixture.")
 async def test_required_boolean_question_can_be_answered_no():
     async with async_playwright() as driver:
         browser = await driver.chromium.launch(headless=True)
         try:
             page = await browser.new_page()
             await page.set_content('<div data-field-path=relationship><label>Do you have relatives here?</label><input type=checkbox></div>')
-            page._turio_hosted_form = {"sections": [{"fieldEntries": [{"field": {
+            page._calibrate_hosted_form = {"sections": [{"fieldEntries": [{"field": {
                 "path": "relationship", "title": "Do you have relatives here?", "type": "Boolean"}, "isRequired": True}]}]}
             schema = await ashby_hosted.schema(page)
             field = schema["fields"][0]
@@ -76,20 +76,20 @@ async def test_supported_hosted_snapshot_uses_existing_approval_boundary(client,
     assert replay.json()["data"] == submitted.json()["data"] and len(adapter.submissions) == 1
 
 
-@pytest.mark.skipif(os.environ.get("TURIO_BROWSER_TESTS") != "1", reason="Isolated Chromium fixture.")
+@pytest.mark.skipif(os.environ.get("CALIBRATE_BROWSER_TESTS") != "1", reason="Isolated Chromium fixture.")
 async def test_action_nonces_do_not_change_review_hash_but_action_meaning_does():
     async with async_playwright() as driver:
         browser = await driver.chromium.launch(headless=True)
         try:
             page = await browser.new_page()
             await page.set_content('<div data-field-path=name><label>Name</label><input></div>')
-            metadata = {"_turio_form_controls": [{"definition_id": "definition", "controls": [{"identifier": "first-nonce", "title": "Submit"}]}],
+            metadata = {"_calibrate_form_controls": [{"definition_id": "definition", "controls": [{"identifier": "first-nonce", "title": "Submit"}]}],
                         "sections": [{"fieldEntries": [{"field": {"path": "name", "type": "String", "title": "Name"}, "isRequired": True}]}]}
-            page._turio_hosted_form = metadata
+            page._calibrate_hosted_form = metadata
             first = await ashby_hosted.schema(page)
-            metadata["_turio_form_controls"][0]["controls"][0]["identifier"] = "second-nonce"
+            metadata["_calibrate_form_controls"][0]["controls"][0]["identifier"] = "second-nonce"
             assert await ashby_hosted.schema(page) == first
-            metadata["_turio_form_controls"][0]["controls"][0]["title"] = "Different action"
+            metadata["_calibrate_form_controls"][0]["controls"][0]["title"] = "Different action"
             assert await ashby_hosted.schema(page) != first
         finally:
             await browser.close()

@@ -1,6 +1,6 @@
 """
 Build Complete, Publication-Grade Technical Documentation Document (.docx)
-for Turio: Complete Technical Specification, System Architecture, Base Research Paper Integration & Algorithmic Foundations.
+for Calibrate: Complete Technical Specification, System Architecture, Base Research Paper Integration & Algorithmic Foundations.
 
 Features:
 - Comprehensive Base Research Paper Analysis (Ajjam & Al-Raweshidy 2026, Information Sciences)
@@ -322,7 +322,7 @@ def build_master_technical_document():
         # Header
         header_p = s.header.paragraphs[0]
         header_p.alignment = WD_ALIGN_PARAGRAPH.RIGHT
-        r_hdr = header_p.add_run("TURIO: Enterprise Technical Specification & Research Architecture Manual")
+        r_hdr = header_p.add_run("CALIBRATE: Enterprise Technical Specification & Research Architecture Manual")
         r_hdr.font.name = 'Calibri'
         r_hdr.font.size = Pt(8.5)
         r_hdr.font.color.rgb = COLOR_TEXT_MUTED
@@ -330,7 +330,7 @@ def build_master_technical_document():
         # Footer
         footer_p = s.footer.paragraphs[0]
         footer_p.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
-        r_ftr_l = footer_p.add_run("TURIO SYSTEMS & RESEARCH — TECHNICAL SPECIFICATION MANUAL\t\tPage ")
+        r_ftr_l = footer_p.add_run("CALIBRATE SYSTEMS & RESEARCH — TECHNICAL SPECIFICATION MANUAL\t\tPage ")
         r_ftr_l.font.name = 'Calibri'
         r_ftr_l.font.size = Pt(8.5)
         r_ftr_l.font.color.rgb = COLOR_TEXT_MUTED
@@ -351,7 +351,7 @@ def build_master_technical_document():
     p_title = doc.add_paragraph()
     p_title.paragraph_format.space_before = Pt(0)
     p_title.paragraph_format.space_after = Pt(8)
-    r_title = p_title.add_run("TURIO: Complete Technical Specification, System Architecture, Base Research Foundations & Algorithmic Formulations")
+    r_title = p_title.add_run("CALIBRATE: Complete Technical Specification, System Architecture, Base Research Foundations & Algorithmic Formulations")
     r_title.bold = True
     r_title.font.name = 'Calibri'
     r_title.font.size = Pt(22)
@@ -373,8 +373,8 @@ def build_master_technical_document():
     meta_table = doc.add_table(rows=7, cols=2)
     meta_table.alignment = WD_TABLE_ALIGNMENT.CENTER
     meta_data = [
-        ("Platform Name", "TURIO: Multi-Modal Career Navigation & Guarded Application Engine"),
-        ("Engineering Group", "Turio Systems Architecture & Applied NLP Research Group"),
+        ("Platform Name", "CALIBRATE: Multi-Modal Career Navigation & Guarded Application Engine"),
+        ("Engineering Group", "Calibrate Systems Architecture & Applied NLP Research Group"),
         ("Document Classification", "Enterprise Technical Specification & Academic Architecture Manual"),
         ("Theoretical Foundation", "Information Sciences 724 (2026) 122728, Elsevier (Ajjam & Al-Raweshidy)"),
         ("Architecture Paradigm", "Asynchronous Multi-Tier Architecture (FastAPI + Next.js + PostgreSQL + Playwright)"),
@@ -415,7 +415,7 @@ def build_master_technical_document():
 
     add_body_paragraph(
         doc,
-        "The conceptual foundation, mathematical matching principles, and ethical privacy-by-design standards of the Turio platform "
+        "The conceptual foundation, mathematical matching principles, and ethical privacy-by-design standards of the Calibrate platform "
         "directly originate from and expand upon the peer-reviewed base research paper detailed below:"
     )
 
@@ -510,54 +510,54 @@ def build_master_technical_document():
         bold_prefix="Execution Gap: "
     )
 
-    add_heading_2(doc, "1.5 How Turio Realizes, Validates and Advances the Base Paper")
+    add_heading_2(doc, "1.5 How Calibrate Realizes, Validates and Advances the Base Paper")
     add_body_paragraph(
         doc,
-        "The Turio project directly adopts the theoretical foundation of Ajjam & Al-Raweshidy (2026) and solves every single future work "
-        "frontier identified by the authors. Specifically, Turio transforms the base paper's offline theoretical model into an enterprise-grade, "
+        "The Calibrate project directly adopts the theoretical foundation of Ajjam & Al-Raweshidy (2026) and solves every single future work "
+        "frontier identified by the authors. Specifically, Calibrate transforms the base paper's offline theoretical model into an enterprise-grade, "
         "autonomous career and application orchestration engine through five major breakthroughs:"
     )
     add_bullet_point(
         doc,
-        "Turio solves the base paper's latency dilemma by utilizing Sentence-BERT with task-agnostic distilled transformers (sentence-transformers/all-MiniLM-L6-v2, 384 dimensions). "
+        "Calibrate solves the base paper's latency dilemma by utilizing Sentence-BERT with task-agnostic distilled transformers (sentence-transformers/all-MiniLM-L6-v2, 384 dimensions). "
         "MiniLM executes on standard commodity CPU cores in under 15ms per document, eliminating the need for expensive GPU clusters. "
-        "Turio combines dense neural vectors with sublinear TF-IDF baseline and exact skill intersection into a unified composite score: "
+        "Calibrate combines dense neural vectors with sublinear TF-IDF baseline and exact skill intersection into a unified composite score: "
         "S(c, j) = [sum(w_i * S_i) / sum(w_active)] * 100.",
         bold_prefix="1. Distilled Hybrid SBERT Engine: "
     )
     add_bullet_point(
         doc,
-        "While the base paper assumed pre-cleaned text, real-world resumes arrive as complex multi-column PDFs. Turio implements an in-house "
+        "While the base paper assumed pre-cleaned text, real-world resumes arrive as complex multi-column PDFs. Calibrate implements an in-house "
         "spatial layout parser using PyMuPDF (fitz) that calculates character bounding boxes, detects vertical whitespace gutters, and "
         "reconstructs true reading order without column interleaving.",
         bold_prefix="2. Layout-Aware Positional Document Parser: "
     )
     add_bullet_point(
         doc,
-        "Turio bridges the execution gap by implementing an automated Playwright headless browser worker. It navigates live ATS portals "
+        "Calibrate bridges the execution gap by implementing an automated Playwright headless browser worker. It navigates live ATS portals "
         "(e.g., Ashby), inspects dynamic DOM fields, maps candidate answers, and uploads resumes autonomously.",
         bold_prefix="3. Autonomous ATS Execution Pipeline: "
     )
     add_bullet_point(
         doc,
-        "Turio introduces SHA-256 canonical prompt fingerprinting combined with fuzzy Levenshtein deduplication. Candidates answer "
-        "common ATS screening questions once, and Turio deterministically reuses verified responses across thousands of applications.",
+        "Calibrate introduces SHA-256 canonical prompt fingerprinting combined with fuzzy Levenshtein deduplication. Candidates answer "
+        "common ATS screening questions once, and Calibrate deterministically reuses verified responses across thousands of applications.",
         bold_prefix="4. 'Answer Once' Schema Mapping: "
     )
     add_bullet_point(
         doc,
-        "Turio elevates the base paper's GDPR/CCPA Appendix A guidelines into cryptographic reality. No application can be submitted "
+        "Calibrate elevates the base paper's GDPR/CCPA Appendix A guidelines into cryptographic reality. No application can be submitted "
         "without a single-use HMAC-SHA256 Review Permit issued exclusively after explicit candidate verification.",
         bold_prefix="5. Single-Use Cryptographic Review Permits: "
     )
 
-    add_heading_2(doc, "1.6 Comprehensive Comparative Matrix: Base Paper vs. Turio Platform")
+    add_heading_2(doc, "1.6 Comprehensive Comparative Matrix: Base Paper vs. Calibrate Platform")
     add_body_paragraph(
         doc,
-        "The following 12-dimension technical matrix summarizes the architectural evolution from the base research paper to the Turio production engine:"
+        "The following 12-dimension technical matrix summarizes the architectural evolution from the base research paper to the Calibrate production engine:"
     )
 
-    comp_headers = ["Evaluation Dimension", "Base Research Paper (Ajjam & Al-Raweshidy 2026)", "Turio Production Platform (Our Implementation)", "Scientific & Engineering Advancement"]
+    comp_headers = ["Evaluation Dimension", "Base Research Paper (Ajjam & Al-Raweshidy 2026)", "Calibrate Production Platform (Our Implementation)", "Scientific & Engineering Advancement"]
     comp_widths = [Inches(1.3), Inches(1.8), Inches(1.9), Inches(1.5)]
     comp_data = [
         ["Core Objective", "Offline matching evaluator on static datasets", "Full-lifecycle autonomous career & application OS", "From passive scoring to active ATS application submission"],
@@ -582,7 +582,7 @@ def build_master_technical_document():
     add_figure_image(
         doc,
         "docs/images/base_paper_comparison.png",
-        "Figure 1: Conceptual bridge and architectural progression from the Base Research Paper to the Turio Production Engine."
+        "Figure 1: Conceptual bridge and architectural progression from the Base Research Paper to the Calibrate Production Engine."
     )
 
     # ==========================================
@@ -593,7 +593,7 @@ def build_master_technical_document():
 
     add_body_paragraph(
         doc,
-        "Turio is architected as an asynchronous, multi-tier distributed application engine. It eliminates repetitive job application "
+        "Calibrate is architected as an asynchronous, multi-tier distributed application engine. It eliminates repetitive job application "
         "workflows by converting unstructured candidate resumes into structured, versioned candidate profiles, computing mathematical "
         "match scores across 56,339 verified active tech job postings, and automating form filling on Applicant Tracking Systems under "
         "strict cryptographic review permits."
@@ -633,7 +633,7 @@ def build_master_technical_document():
     add_figure_image(
         doc,
         "docs/images/workflow_architecture.png",
-        "Figure 2: Turio End-to-End System Workflow Architecture across the 4 major execution phases."
+        "Figure 2: Calibrate End-to-End System Workflow Architecture across the 4 major execution phases."
     )
 
     # ==========================================
@@ -644,7 +644,7 @@ def build_master_technical_document():
 
     add_body_paragraph(
         doc,
-        "This section documents all 37 distinct technologies, frameworks, databases, libraries, and tools utilized in Turio. "
+        "This section documents all 37 distinct technologies, frameworks, databases, libraries, and tools utilized in Calibrate. "
         "For each technology, we detail exactly WHERE it resides in our codebase and HOW it is implemented."
     )
 
@@ -709,7 +709,7 @@ def build_master_technical_document():
 
     add_body_paragraph(
         doc,
-        "Turio is built on rigorous algorithmic foundations. This section details the mathematical models, "
+        "Calibrate is built on rigorous algorithmic foundations. This section details the mathematical models, "
         "pseudocode, and implementation logic for each core algorithmic subsystem."
     )
 
@@ -718,7 +718,7 @@ def build_master_technical_document():
     add_body_paragraph(
         doc,
         "Standard PDF parsers perform linear character dumping, which hopelessly scrambles multi-column resumes by reading across column boundaries. "
-        "Turio solves this by parsing low-level spatial geometry using PyMuPDF (fitz)."
+        "Calibrate solves this by parsing low-level spatial geometry using PyMuPDF (fitz)."
     )
     add_bullet_point(doc, "Spatial Bounding Boxes: Each text span is extracted as a 4-tuple: B = (x0, y0, x1, y1), along with font-size S and font-weight W.", bold_prefix="1. Primitive Geometry Extraction: ")
     add_bullet_point(doc, "Gutter Detection: The parser computes a horizontal histogram of character coverage across the X-axis: H(x) = sum_k I(x in [x0_k, x1_k]). If a contiguous interval [x_left, x_right] has H(x) = 0 with width > 24pt, it is classified as a column gutter.", bold_prefix="2. Whitespace Gutter Analysis: ")
@@ -737,7 +737,7 @@ def build_master_technical_document():
     add_heading_2(doc, "4.2 Algorithm 2: Multi-Stage Hybrid Semantic Matching & Scoring")
     add_body_paragraph(
         doc,
-        "Turio evaluates candidate-job suitability using a multi-factor composite equation that blends dense neural embeddings "
+        "Calibrate evaluates candidate-job suitability using a multi-factor composite equation that blends dense neural embeddings "
         "with sublinear lexical TF-IDF, non-overlapping experience tenure, and hard skill overlaps:"
     )
 
@@ -776,7 +776,7 @@ def build_master_technical_document():
     add_heading_2(doc, "4.3 Algorithm 3: Canonical Form Schema Mapping & 'Answer Once' Memory")
     add_body_paragraph(
         doc,
-        "To eliminate repetitive candidate data entry across multiple ATS portals, Turio implements a deterministic question normalization "
+        "To eliminate repetitive candidate data entry across multiple ATS portals, Calibrate implements a deterministic question normalization "
         "and deduplication engine:"
     )
     add_bullet_point(doc, "Prompt Canonicalization: Strips punctuation, normalizes whitespace, downcases characters, and maps synonyms (e.g., 'phone number' -> 'phone', 'cell' -> 'phone').", bold_prefix="1. Canonicalization: ")
@@ -788,7 +788,7 @@ def build_master_technical_document():
     add_heading_2(doc, "4.4 Algorithm 4: Single-Use Cryptographic Permits & FSM State Machine")
     add_body_paragraph(
         doc,
-        "To guarantee ethical compliance and eliminate accidental or duplicate job submissions, Turio enforces a single-use "
+        "To guarantee ethical compliance and eliminate accidental or duplicate job submissions, Calibrate enforces a single-use "
         "cryptographic permit architecture guarded by a 7-state Finite State Machine (FSM):"
     )
     add_bullet_point(doc, "Permit Generation: When an application reaches 100% completion in the review phase, the backend issues an HMAC-SHA256 permit: Permit = HMAC_SHA256(SecretKey, app_id || form_hash || nonce || expiry).", bold_prefix="1. Cryptographic Permit: ")
@@ -822,7 +822,7 @@ def build_master_technical_document():
 
     add_body_paragraph(
         doc,
-        "Turio utilizes PostgreSQL 15+ as its primary ACID relational database. The schema is organized into 16 normalized tables "
+        "Calibrate utilizes PostgreSQL 15+ as its primary ACID relational database. The schema is organized into 16 normalized tables "
         "with strict foreign keys, unique constraints, and high-performance B-tree indexes."
     )
 
@@ -859,7 +859,7 @@ def build_master_technical_document():
 
     add_body_paragraph(
         doc,
-        "Turio exposes an asynchronous RESTful API interface following OpenAPI 3.1 specifications. "
+        "Calibrate exposes an asynchronous RESTful API interface following OpenAPI 3.1 specifications. "
         "All requests require standard Authorization: Bearer <jwt> headers except public auth routes."
     )
 
@@ -893,7 +893,7 @@ def build_master_technical_document():
 
     add_body_paragraph(
         doc,
-        "Turio enforces strict regression testing standards. Every major feature is validated across unit, database, "
+        "Calibrate enforces strict regression testing standards. Every major feature is validated across unit, database, "
         "browser transport, and end-to-end usability layers."
     )
 
@@ -929,7 +929,7 @@ def build_master_technical_document():
 
     add_body_paragraph(
         doc,
-        "Turio is engineered to run seamlessly on native environments without virtualization overhead. "
+        "Calibrate is engineered to run seamlessly on native environments without virtualization overhead. "
         "All services are managed via unified orchestration scripts."
     )
 
@@ -942,7 +942,7 @@ def build_master_technical_document():
         "• Web Frontend:       http://127.0.0.1:13000\n"
         "• Backend API:        http://127.0.0.1:18080/api/v1\n"
         "• Swagger API Docs:   http://127.0.0.1:18080/docs\n"
-        "• PostgreSQL DB:      127.0.0.1:18543 (turio_native)\n"
+        "• PostgreSQL DB:      127.0.0.1:18543 (calibrate_native)\n"
         "• S3rver Storage:     http://127.0.0.1:19000",
         title="STARTUP SCRIPT & ENDPOINTS",
         style_type="success"
@@ -950,11 +950,11 @@ def build_master_technical_document():
 
     add_heading_2(doc, "8.2 Running Tests")
     add_bullet_point(doc, "Run Default Backend Suite: python -m pytest backend/tests -q")
-    add_bullet_point(doc, "Run Browser Automation Suite: $env:TURIO_BROWSER_TESTS=\"1\"; python -m pytest backend/tests/test_hosted_transport_browser.py")
+    add_bullet_point(doc, "Run Browser Automation Suite: $env:CALIBRATE_BROWSER_TESTS=\"1\"; python -m pytest backend/tests/test_hosted_transport_browser.py")
     add_bullet_point(doc, "Run Live Playwright Usability Audit: python scratch/playwright_audit.py")
 
     # Save Master Document to target path
-    output_path = os.path.join(os.getcwd(), "TURIO_COMPLETE_TECHNICAL_DOCUMENTATION.docx")
+    output_path = os.path.join(os.getcwd(), "CALIBRATE_COMPLETE_TECHNICAL_DOCUMENTATION.docx")
     print(f"Saving Master Technical Documentation to {output_path}...")
     doc.save(output_path)
     print("Master technical document saved successfully.")

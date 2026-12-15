@@ -1,5 +1,5 @@
 """
-Generate comprehensive, executive-ready documentation for Turio in .docx format.
+Generate comprehensive, executive-ready documentation for Calibrate in .docx format.
 Adheres strictly to professional typographic hierarchy, consistent corporate palettes,
 and clear tables/callout styling.
 """
@@ -304,7 +304,7 @@ def build_documentation():
         # Header (from page 2)
         header_p = s.header.paragraphs[0]
         header_p.alignment = WD_ALIGN_PARAGRAPH.RIGHT
-        r_hdr = header_p.add_run("TURIO — Comprehensive System Engineering Documentation")
+        r_hdr = header_p.add_run("CALIBRATE — Comprehensive System Engineering Documentation")
         r_hdr.font.name = 'Calibri'
         r_hdr.font.size = Pt(8.5)
         r_hdr.font.color.rgb = COLOR_TEXT_MUTED
@@ -334,7 +334,7 @@ def build_documentation():
     p_title = doc.add_paragraph()
     p_title.paragraph_format.space_before = Pt(0)
     p_title.paragraph_format.space_after = Pt(12)
-    r_title = p_title.add_run("TURIO: Intelligent Career Navigation, Resume Analysis & Application Automation Engine")
+    r_title = p_title.add_run("CALIBRATE: Intelligent Career Navigation, Resume Analysis & Application Automation Engine")
     r_title.bold = True
     r_title.font.name = 'Calibri'
     r_title.font.size = Pt(26)
@@ -401,14 +401,14 @@ def build_documentation():
         doc,
         "In modern labor markets, technical job seekers face severe friction: discovering relevant positions, "
         "interpreting multi-page job specifications, assessing domain fit, and manually completing highly repetitive "
-        "application portals. Turio addresses this documented research gap by establishing a continuous, intelligent, "
+        "application portals. Calibrate addresses this documented research gap by establishing a continuous, intelligent, "
         "and user-verifiable pipeline from the applicant's raw resume to human-approved application submission."
     )
 
     add_callout(
         doc,
         "Research Gap Solved: Prior literature and commercial tooling treat semantic matching, ATS form parsing, and "
-        "application tracking as disconnected silos. Turio fuses layout-aware resume parsing, hybrid lexical-semantic "
+        "application tracking as disconnected silos. Calibrate fuses layout-aware resume parsing, hybrid lexical-semantic "
         "job recommendation (SBERT + TF-IDF), and idempotent, guarded browser automation into a cohesive, user-in-the-loop system.",
         title="CORE RESEARCH CONTRIBUTION",
         style_type="info"
@@ -441,7 +441,7 @@ def build_documentation():
         p_cap.alignment = WD_ALIGN_PARAGRAPH.CENTER
         p_cap.paragraph_format.space_before = Pt(0)
         p_cap.paragraph_format.space_after = Pt(12)
-        r_cap = p_cap.add_run("Figure 1: Turio End-to-End System Workflow & Pipeline Architecture")
+        r_cap = p_cap.add_run("Figure 1: Calibrate End-to-End System Workflow & Pipeline Architecture")
         r_cap.font.name = 'Calibri'
         r_cap.font.size = Pt(8.5)
         r_cap.font.italic = True
@@ -454,7 +454,7 @@ def build_documentation():
 
     add_body_paragraph(
         doc,
-        "Turio is constructed as a modern, decoupled client-server architecture designed for high maintainability, "
+        "Calibrate is constructed as a modern, decoupled client-server architecture designed for high maintainability, "
         "local reproducibility, and strict boundary isolation. In accordance with Architectural Decision Record ADR-042, "
         "the system operates as a native Windows stack without Docker or WSL dependencies, utilizing native binaries "
         "for PostgreSQL 16, portable S3rver object storage, FastAPI, and Next.js."
@@ -492,7 +492,7 @@ def build_documentation():
 
     add_body_paragraph(
         doc,
-        "Turio leverages PostgreSQL 16 with native JSONB columns for flexible schemas alongside strictly typed relational tables. "
+        "Calibrate leverages PostgreSQL 16 with native JSONB columns for flexible schemas alongside strictly typed relational tables. "
         "The relational schema cleanly separates authentication, candidate profiles, normalized job catalogs, algorithmic matches, "
         "and application lifecycles."
     )
@@ -555,7 +555,7 @@ def build_documentation():
         p_cap2.alignment = WD_ALIGN_PARAGRAPH.CENTER
         p_cap2.paragraph_format.space_before = Pt(0)
         p_cap2.paragraph_format.space_after = Pt(12)
-        r_cap2 = p_cap2.add_run("Figure 2: Turio Application Lifecycle Finite State Machine (FSM)")
+        r_cap2 = p_cap2.add_run("Figure 2: Calibrate Application Lifecycle Finite State Machine (FSM)")
         r_cap2.font.name = 'Calibri'
         r_cap2.font.size = Pt(8.5)
         r_cap2.font.italic = True
@@ -569,8 +569,8 @@ def build_documentation():
 
     add_body_paragraph(
         doc,
-        "Turio's recommendation core uses a multi-stage hybrid matching algorithm that balances broad lexical recall "
-        "with deep semantic precision. Rather than treating resumes as flat strings, Turio parses positional text "
+        "Calibrate's recommendation core uses a multi-stage hybrid matching algorithm that balances broad lexical recall "
+        "with deep semantic precision. Rather than treating resumes as flat strings, Calibrate parses positional text "
         "layouts and compares representations using Sentence-BERT embeddings."
     )
 
@@ -578,7 +578,7 @@ def build_documentation():
     add_body_paragraph(
         doc,
         "Modern resumes feature multi-column layouts, character-spaced headers ('E X P E R I E N C E'), and complex tables. "
-        "Turio implements an in-house layout parser (backend/app/services/resume_layout.py) that:"
+        "Calibrate implements an in-house layout parser (backend/app/services/resume_layout.py) that:"
     )
     parser_pts = [
         ("Horizontal Gap Detection: ", "Segments multi-column pages into independent column streams based on whitespace clustering."),
@@ -625,14 +625,14 @@ def build_documentation():
         doc,
         "Automating job applications presents substantial technical hurdles: anti-bot protections (Cloudflare, reCAPTCHA), "
         "complex dynamic single-page applications, and the risk of submitting incorrect candidate information. "
-        "Turio implements an audited, safety-first automation framework centered on the Ashby Hosted v2 adapter."
+        "Calibrate implements an audited, safety-first automation framework centered on the Ashby Hosted v2 adapter."
     )
 
     add_heading_2(doc, "5.1 The Ashby Hosted v2 Architecture")
     add_body_paragraph(
         doc,
         "Rather than relying on brittle CSS selectors or free-form LLM agents clicking around the screen, "
-        "Turio's Ashby adapter reverse-engineers the underlying GraphQL form-state RPC protocol utilized by Ashby job portals:"
+        "Calibrate's Ashby adapter reverse-engineers the underlying GraphQL form-state RPC protocol utilized by Ashby job portals:"
     )
 
     ashby_steps = [
@@ -647,9 +647,9 @@ def build_documentation():
 
     add_callout(
         doc,
-        "Anti-Bot & CAPTCHA Policy: Turio strictly adheres to ethical automation standards. The platform never bypasses "
+        "Anti-Bot & CAPTCHA Policy: Calibrate strictly adheres to ethical automation standards. The platform never bypasses "
         "CAPTCHA challenges or fabricates user consent. If an employer ATS issues a CAPTCHA challenge or requires custom "
-        "widgets, Turio transitions the application to 'manual_submission_required' and launches a visible browser handoff "
+        "widgets, Calibrate transitions the application to 'manual_submission_required' and launches a visible browser handoff "
         "for the user to complete.",
         title="ETHICAL AUTOMATION & RECAPTCHA COMPLIANCE",
         style_type="warning"
@@ -658,7 +658,7 @@ def build_documentation():
     add_heading_2(doc, "5.2 Shared-Answer Reuse & Bulk Applications")
     add_body_paragraph(
         doc,
-        "Turio's bulk application workflow (implemented in frontend/components/bulk-applications.tsx and "
+        "Calibrate's bulk application workflow (implemented in frontend/components/bulk-applications.tsx and "
         "backend/app/services/applications.py) allows job seekers to apply to multiple companies efficiently:"
     )
     bulk_pts = [
@@ -677,7 +677,7 @@ def build_documentation():
 
     add_body_paragraph(
         doc,
-        "The Turio backend exposes a versioned RESTful API under the /api/v1 prefix. All endpoints enforce JSON envelope "
+        "The Calibrate backend exposes a versioned RESTful API under the /api/v1 prefix. All endpoints enforce JSON envelope "
         "structures, Pydantic v2 data validation, and bearer token authorization."
     )
 
@@ -709,7 +709,7 @@ def build_documentation():
 
     add_body_paragraph(
         doc,
-        "Turio is developed with rigorous engineering verification standards. In accordance with project policy, "
+        "Calibrate is developed with rigorous engineering verification standards. In accordance with project policy, "
         "every architectural feature, bug fix, and security guard is backed by automated unit, integration, and E2E regression suites."
     )
 
@@ -752,7 +752,7 @@ def build_documentation():
 
     add_body_paragraph(
         doc,
-        "Turio is engineered to run seamlessly on native Windows development environments without virtualization overhead. "
+        "Calibrate is engineered to run seamlessly on native Windows development environments without virtualization overhead. "
         "All services are managed via unified PowerShell orchestration scripts."
     )
 
@@ -782,7 +782,7 @@ def build_documentation():
         "• Frontend Web Interface:  http://127.0.0.1:13000\n"
         "• FastAPI Documentation:   http://127.0.0.1:18080/docs\n"
         "• API Health Endpoint:     http://127.0.0.1:18080/api/v1/health\n"
-        "• PostgreSQL Database:     127.0.0.1:18543 (turio_dev)\n"
+        "• PostgreSQL Database:     127.0.0.1:18543 (calibrate_dev)\n"
         "• Object Storage Service:  http://127.0.0.1:19000",
         title="STARTUP COMMAND & PORTS",
         style_type="success"
@@ -792,14 +792,14 @@ def build_documentation():
     add_body_paragraph(doc, "To verify system health and run the complete backend regression test suite:")
     test_cmds = [
         ("Run Default Unit Tests: ", "python -m pytest backend/tests -q"),
-        ("Run with Browser Tests: ", "$env:TURIO_BROWSER_TESTS=\"1\"; python -m pytest backend/tests/test_hosted_transport_browser.py"),
+        ("Run with Browser Tests: ", "$env:CALIBRATE_BROWSER_TESTS=\"1\"; python -m pytest backend/tests/test_hosted_transport_browser.py"),
         ("Run Full Playwright Audit: ", "python scratch/playwright_audit.py")
     ]
     for b_title, b_desc in test_cmds:
         add_bullet_point(doc, b_desc, bold_prefix=b_title)
 
     # Save Document
-    output_path = r"D:\College\4-2 project\TURIO_PROJECT_DOCUMENTATION.docx"
+    output_path = r"D:\College\4-2 project\CALIBRATE_PROJECT_DOCUMENTATION.docx"
     print(f"Saving documentation to {output_path}...")
     doc.save(output_path)
     print("Document successfully created and saved.")

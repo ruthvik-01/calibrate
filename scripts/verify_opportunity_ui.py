@@ -127,7 +127,7 @@ async def main():
         checks.append("390px job layout remains within the viewport")
         await page.get_by_role("button", name="Sign out", exact=True).click()
         await page.wait_for_url(base + "/")
-        assert not any(c["name"].startswith("turio_") for c in await context.cookies())
+        assert not any(c["name"].startswith("calibrate_") for c in await context.cookies())
         checks.append("Logout clears session cookies")
         assert not errors, errors
         await browser.close()

@@ -1,4 +1,4 @@
-"""AI career assistant model (TURIO-018)."""
+"""AI career assistant model (CALIBRATE-018)."""
 
 import uuid
 from datetime import datetime

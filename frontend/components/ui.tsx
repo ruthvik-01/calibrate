@@ -20,7 +20,7 @@ function ThemeToggle() {
     media.addEventListener("change", sync);
     return () => media.removeEventListener("change", sync);
   }, []);
-  return <button id="turio-theme-toggle" type="button" data-glass-host="" className="text-button theme-toggle"
+  return <button id="calibrate-theme-toggle" type="button" data-glass-host="" className="text-button theme-toggle"
     aria-label="Dark theme" aria-pressed={theme === null ? undefined : theme === "dark"}
     disabled={theme === null} onClick={() => {
       const next = theme === "dark" ? "light" : "dark";
@@ -70,7 +70,7 @@ export function Header() {
   return <><header data-glass-host="" className={`site-header${publicPage ? " public-header" : ""}`}>
     <GlassLayer material="clear" tint={0.18} blur={8} />
     {publicPage && <ThemeToggle />}
-    <Link href={user ? "/home" : "/"} className="brand" aria-label="Turio home">Turio</Link>
+    <Link href={user ? "/home" : "/"} className="brand" aria-label="Calibrate home">Calibrate</Link>
     {user && !publicPage && <nav aria-label="Main navigation" className="nav-links">
       <GlassTabs<string>
         aria-label="Main navigation"
@@ -102,7 +102,7 @@ export function Header() {
       data-glass-host=""
       className="mobile-nav-trigger"
       aria-expanded={navOpen}
-      aria-controls="turio-mobile-nav-links"
+      aria-controls="calibrate-mobile-nav-links"
       aria-label="Open navigation menu"
       onClick={() => setNavOpen(open => !open)}
     >
@@ -111,7 +111,7 @@ export function Header() {
       <span>{activeItem[1]}</span>
       <svg className="mobile-nav-chevron" aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m18 15-6-6-6 6" /></svg>
     </button>
-    <nav id="turio-mobile-nav-links" aria-label="Mobile navigation" aria-hidden={!navOpen} data-glass-host="" className="mobile-nav-drawer">
+    <nav id="calibrate-mobile-nav-links" aria-label="Mobile navigation" aria-hidden={!navOpen} data-glass-host="" className="mobile-nav-drawer">
       <GlassLayer material="clear" tint={0.6} blur={10} />
       {NAV_ITEMS.map(([href, text, icon]) =>
         <Link key={href} href={href} tabIndex={navOpen ? undefined : -1} aria-current={path.startsWith(href) ? "page" : undefined} onClick={() => setNavOpen(false)}>{icon}<span>{text}</span></Link>)}
@@ -124,7 +124,7 @@ export function LandingActions() {
   const { pull, tempo } = useMobileGlass();
   return (
     <div className="actions">
-      <GlassButton asChild material="tinted" size="lg" pull={pull} tempo={tempo} className="turio-glass-primary">
+      <GlassButton asChild material="tinted" size="lg" pull={pull} tempo={tempo} className="calibrate-glass-primary">
         <Link href={user ? "/home" : "/signup"}>{user ? "Open workspace" : "Get started"}</Link>
       </GlassButton>
       <GlassButton
@@ -133,7 +133,7 @@ export function LandingActions() {
         size="lg"
         pull={pull}
         tempo={tempo}
-        className="turio-glass-secondary flow-trigger-btn"
+        className="calibrate-glass-secondary flow-trigger-btn"
         onClick={scrollToHowItWorks}
       >
         <span className="flow-roll-wrap">

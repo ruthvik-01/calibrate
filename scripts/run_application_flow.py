@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Drive Turio's real application service layer from the CLI (no browser UI needed).
+"""Drive Calibrate's real application service layer from the CLI (no browser UI needed).
 
     backend/.venv/Scripts/python scripts/run_application_flow.py --email you@x.com --job-id <uuid> --phase inspect
     ... --phase answers --answers-json answers.json     # {"field_key": "value", ...}

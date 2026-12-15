@@ -1,4 +1,4 @@
-# Turio — Project Overview
+# Calibrate — Project Overview
 
 > **AI Agent for Resume-Based Job Matching and Intelligent Job Application**
 > A 4-2 final-year project. Upload a PDF resume once, review the extracted profile, discover jobs, and compare explainable keyword / TF-IDF / SBERT recommendations. Prepare and track applications using saved profile information.
@@ -7,7 +7,7 @@
 
 ## 1. What It Does
 
-Turio is a full-stack job-hunting assistant built around one flow:
+Calibrate is a full-stack job-hunting assistant built around one flow:
 
 1. **Resume ingestion** — upload a PDF; text is extracted locally, parsed, and used to seed a structured profile (skills, experience, education, projects). The user can review and edit everything via the profile editor.
 2. **Job discovery** — a job inventory is built from the **Stapply dataset** (CSV), streamed and ingested idempotently into PostgreSQL with deduplication by `(source, external_id)` and content-hash change detection.
@@ -145,7 +145,7 @@ backend/.venv/Scripts/python -m pip install -r backend/requirements.txt
 cd backend && ./.venv/Scripts/python -m pytest     # isolated SQLite fixtures, no Postgres needed
 cd frontend && npm ci && npm run typecheck && npm run build
 ```
-Optional extras: ML model download (`scripts/download_model.py`, `TURIO_ML_SMOKE=1`), browser-automation fixtures (`TURIO_BROWSER_TESTS=1` + `requirements-browser.txt` + Chromium).
+Optional extras: ML model download (`scripts/download_model.py`, `CALIBRATE_ML_SMOKE=1`), browser-automation fixtures (`CALIBRATE_BROWSER_TESTS=1` + `requirements-browser.txt` + Chromium).
 
 ---
 

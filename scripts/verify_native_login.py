@@ -13,7 +13,7 @@ from playwright.async_api import async_playwright
 async def main(base):
     origin = urlparse(base)
     assert origin.hostname in {"localhost", "127.0.0.1"}
-    email = f"turio-auth-check-{uuid.uuid4().hex}@example.com"
+    email = f"calibrate-auth-check-{uuid.uuid4().hex}@example.com"
     password = secrets.token_urlsafe(24)
     checks = []
 
@@ -48,14 +48,14 @@ async def main(base):
         user_id = result["data"]["user"]["id"]
         await page.get_by_role("button", name="Sign out", exact=True).wait_for()
         cookies = {c["name"]: c for c in await context.cookies()}
-        check("HttpOnly session cookies", all(n in cookies and cookies[n]["httpOnly"] and cookies[n]["sameSite"] == "Lax" for n in ["turio_access", "turio_refresh"]))
+        check("HttpOnly session cookies", all(n in cookies and cookies[n]["httpOnly"] and cookies[n]["sameSite"] == "Lax" for n in ["calibrate_access", "calibrate_refresh"]))
         me = await context.request.get(base + "/api/auth/me")
         check("authenticated identity", me.status == 200 and (await me.json())["data"]["id"] == user_id)
         async with page.expect_response(lambda r: r.url.endswith("/api/auth/logout")) as pending:
             await page.get_by_role("button", name="Sign out", exact=True).click()
         check("real logout 200", (await pending.value).status == 200)
         check("signed out identity 401", (await context.request.get(base + "/api/auth/me")).status == 401)
-        check("cookies cleared", not {c["name"] for c in await context.cookies()} & {"turio_access", "turio_refresh"})
+        check("cookies cleared", not {c["name"] for c in await context.cookies()} & {"calibrate_access", "calibrate_refresh"})
         await page.goto(base + "/login")
         await page.get_by_label("Email address", exact=True).fill(email)
         await page.get_by_label("Password", exact=True).fill(password + "-wrong")

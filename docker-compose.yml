@@ -1,4 +1,4 @@
-# Turio — container deployment.
+# Calibrate — container deployment.
 #
 #   cp .env.docker.example .env.docker     # fill in real values
 #   docker compose --env-file .env.docker up -d --build
@@ -32,7 +32,7 @@ services:
       # Supabase Storage S3 endpoint. Server-side only: these credentials never
       # reach the browser, which talks to the Next.js proxy instead.
       OBJECT_STORAGE_ENDPOINT: ${OBJECT_STORAGE_ENDPOINT:?OBJECT_STORAGE_ENDPOINT is required}
-      OBJECT_STORAGE_BUCKET: ${OBJECT_STORAGE_BUCKET:-turio-resumes}
+      OBJECT_STORAGE_BUCKET: ${OBJECT_STORAGE_BUCKET:-calibrate-resumes}
       OBJECT_STORAGE_ACCESS_KEY: ${OBJECT_STORAGE_ACCESS_KEY:?OBJECT_STORAGE_ACCESS_KEY is required}
       OBJECT_STORAGE_SECRET_KEY: ${OBJECT_STORAGE_SECRET_KEY:?OBJECT_STORAGE_SECRET_KEY is required}
       OBJECT_STORAGE_REGION: ${OBJECT_STORAGE_REGION:?OBJECT_STORAGE_REGION is required}

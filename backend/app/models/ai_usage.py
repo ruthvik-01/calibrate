@@ -1,4 +1,4 @@
-"""AI credit ledger model (TURIO-014)."""
+"""AI credit ledger model (CALIBRATE-014)."""
 
 import uuid
 from datetime import datetime

@@ -48,7 +48,7 @@ def parse_greenhouse_url(url: str) -> tuple[str, str] | None:
 
 
 class GreenhouseAdapter:
-    """Greenhouse ATS adapter matching Turio's explicit review & approval contract."""
+    """Greenhouse ATS adapter matching Calibrate's explicit review & approval contract."""
 
     def __init__(self, load_resume, authorize=None):
         self.load_resume = load_resume
@@ -230,7 +230,7 @@ class GreenhouseAdapter:
                                 raise AppError("FORBIDDEN", "Only the reviewed, owned original resume may be uploaded.", 403)
                             filename, original = await self.load_resume(value)
                             safe_name = Path(filename or "resume.pdf").name
-                            tmp_dir = tempfile.mkdtemp(prefix="turio_gh_")
+                            tmp_dir = tempfile.mkdtemp(prefix="calibrate_gh_")
                             tmp_path = os.path.join(tmp_dir, safe_name)
                             Path(tmp_path).write_bytes(original)
                             temp_files.append(tmp_path)

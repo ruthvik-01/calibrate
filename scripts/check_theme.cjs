@@ -35,7 +35,7 @@ let written;
 global.localStorage = { setItem(key, value) { written = [key, value]; } };
 applyTheme("light");
 assert.equal(global.document.documentElement.dataset.theme, "light");
-assert.deepEqual(written, ["turio-theme", "light"]);
+assert.deepEqual(written, ["calibrate-theme", "light"]);
 checks += 2;
 const configPath = path.join(__dirname, "../frontend/next.config.ts");
 assert.ok(fs.existsSync(configPath), "Isolated frontend build configuration is missing");
@@ -43,7 +43,7 @@ const { execFileSync } = require("node:child_process");
 for (const [flag, expected] of [["", ".next"], ["1", ".next/atmos"], ["0", ".next"]]) {
   const actual = execFileSync(process.execPath,
     ["-e", `console.log(require(${JSON.stringify(configPath)}).default.distDir)`],
-    { env: { ...process.env, TURIO_UI_VERIFY: flag }, encoding: "utf-8" }).trim();
+    { env: { ...process.env, CALIBRATE_UI_VERIFY: flag }, encoding: "utf-8" }).trim();
   assert.equal(actual, expected);
   checks++;
 }

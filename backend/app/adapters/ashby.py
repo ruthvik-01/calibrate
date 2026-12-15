@@ -267,7 +267,7 @@ class AshbyAdapter:
         set_stage(self.app_id, "reading_form", "Inspecting employer form fields & controls…", host=urlparse(page.url).hostname)
         buttons = asyncio.create_task(page.wait_for_function("""() => [...document.querySelectorAll('button,input[type="submit"]')].some(b =>
             (b.offsetWidth || b.offsetHeight) && /^(submit application|submit)$/i.test((b.innerText || b.value || '').trim()))"""))
-        metadata = asyncio.create_task(page._turio_metadata_ready.wait()) if hasattr(page, "_turio_metadata_ready") else None
+        metadata = asyncio.create_task(page._calibrate_metadata_ready.wait()) if hasattr(page, "_calibrate_metadata_ready") else None
         try:
             if metadata:
                 await asyncio.wait({buttons, metadata}, return_when=asyncio.FIRST_COMPLETED)

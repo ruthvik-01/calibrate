@@ -40,7 +40,7 @@ CITY_HUBS: tuple[CityHub, ...] = (
 CITY_HUB_BY_KEY: dict[str, CityHub] = {hub.key: hub for hub in CITY_HUBS}
 
 _DEFAULT_HEADERS = {
-    "User-Agent": "Mozilla/5.0 (compatible; TurioJobImporter/1.0)",
+    "User-Agent": "Mozilla/5.0 (compatible; CalibrateJobImporter/1.0)",
     "Accept": "application/json",
 }
 

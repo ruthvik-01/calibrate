@@ -30,9 +30,9 @@ from uuid import UUID, uuid4
 ROOT = Path(__file__).resolve().parents[2]
 FRONTEND = ROOT / "frontend"
 SCRIPT = Path(__file__).resolve()
-PREFIX = "turio_test_workable_"
-BUCKET_PREFIX = "turio-test-workable-"
-SENTINEL = "turio-workable-postgres-s3-v1"
+PREFIX = "calibrate_test_workable_"
+BUCKET_PREFIX = "calibrate-test-workable-"
+SENTINEL = "calibrate-workable-postgres-s3-v1"
 OS_KEYS = {"PATH", "SYSTEMROOT", "WINDIR", "TEMP", "TMP", "USERPROFILE", "APPDATA",
            "LOCALAPPDATA", "COMSPEC", "PATHEXT", "HOMEDRIVE", "HOMEPATH", "PROGRAMFILES",
            "PROGRAMFILES(X86)", "PROGRAMDATA", "NUMBER_OF_PROCESSORS", "PROCESSOR_ARCHITECTURE", "OS"}
@@ -55,14 +55,14 @@ def listening(port):
 def validated_settings():
     # Before importing any backend module (including conftest's setdefaults).
     from sqlalchemy.engine import make_url
-    assert os.environ.get("TURIO_WORKABLE_TEST") == "1", "Explicit fixture flag required"
+    assert os.environ.get("CALIBRATE_WORKABLE_TEST") == "1", "Explicit fixture flag required"
     url = make_url(os.environ["DATABASE_URL"])
-    name = os.environ["TURIO_WORKABLE_DB"]
+    name = os.environ["CALIBRATE_WORKABLE_DB"]
     assert re.fullmatch(PREFIX + r"[0-9a-f]{32}", name)
     assert url.get_backend_name() == "postgresql" and url.host in {"localhost", "127.0.0.1"}
     assert url.port == 18543 and url.database == name
-    assert os.environ["TURIO_TEST_DATABASE_URL"] == os.environ["DATABASE_URL"]
-    assert name != os.environ["TURIO_WORKABLE_NATIVE_DB"]
+    assert os.environ["CALIBRATE_TEST_DATABASE_URL"] == os.environ["DATABASE_URL"]
+    assert name != os.environ["CALIBRATE_WORKABLE_NATIVE_DB"]
     bucket = os.environ["OBJECT_STORAGE_BUCKET"]
     assert re.fullmatch(BUCKET_PREFIX + r"[0-9a-f]{32}", bucket)
     endpoint = urlparse(os.environ["OBJECT_STORAGE_ENDPOINT"])
@@ -146,8 +146,8 @@ def child(mode, port):
     import uvicorn
 
     app = create_app()  # Production lifespan, storage, DB dependencies untouched.
-    expected_pdf = Path(os.environ["TURIO_WORKABLE_PDF"]).read_bytes()
-    assert sha(expected_pdf) == os.environ["TURIO_WORKABLE_PDF_SHA"]
+    expected_pdf = Path(os.environ["CALIBRATE_WORKABLE_PDF"]).read_bytes()
+    assert sha(expected_pdf) == os.environ["CALIBRATE_WORKABLE_PDF_SHA"]
 
     class LocalAdapter(FakeAdapter):
         def check_url(self, url):
@@ -276,15 +276,15 @@ async def browser_flow(origin, raw_api, expected, pdf, report, save, client):
             passed("real signup through Next/FastAPI/PostgreSQL")
             await page.get_by_role("button", name="Sign out", exact=True).click()
             await page.wait_for_url(origin + "/")
-            assert not any(c["name"].startswith("turio_") for c in await context.cookies())
+            assert not any(c["name"].startswith("calibrate_") for c in await context.cookies())
             await page.goto(origin + "/login")
             await page.get_by_label("Email address", exact=True).fill(email)
             await page.get_by_label("Password", exact=True).fill(password)
             await page.get_by_role("button", name="Sign in", exact=True).click()
             await page.wait_for_url("**/home")
             assert (await api("/auth/me"))["id"] == user["id"]
-            cookies = [c for c in await context.cookies() if c["name"].startswith("turio_")]
-            assert {c["name"] for c in cookies} == {"turio_access", "turio_refresh"}
+            cookies = [c for c in await context.cookies() if c["name"].startswith("calibrate_")]
+            assert {c["name"] for c in cookies} == {"calibrate_access", "calibrate_refresh"}
             assert all(c["httpOnly"] and c["sameSite"] == "Lax" for c in cookies)
             assert await page.evaluate("localStorage.length + sessionStorage.length") == 0
             passed("logout/login and HTTP-only session persistence; no browser-storage tokens")
@@ -450,7 +450,7 @@ async def browser_flow(origin, raw_api, expected, pdf, report, save, client):
             assert response.status == 403
             await page.get_by_role("button", name="Sign out", exact=True).click()
             await page.wait_for_url(origin + "/")
-            assert not any(c["name"].startswith("turio_") for c in await context.cookies())
+            assert not any(c["name"].startswith("calibrate_") for c in await context.cookies())
             await page.goto(origin + "/profile")
             await page.wait_for_url("**/login")
             passed("cross-origin mutation rejected; final logout clears cookies and protects profile")
@@ -478,9 +478,9 @@ def validate_targets(run_id, database, bucket, attempt_label=None):
     if not re.fullmatch(r"[0-9a-f]{32}", run_id or ""):
         raise ValueError("--run-id requires exactly 32 lowercase hexadecimal characters")
     if database != PREFIX + run_id:
-        raise ValueError("--test-database must equal turio_test_workable_<run-id>")
+        raise ValueError("--test-database must equal calibrate_test_workable_<run-id>")
     if bucket != BUCKET_PREFIX + run_id:
-        raise ValueError("--test-bucket must equal turio-test-workable-<run-id>")
+        raise ValueError("--test-bucket must equal calibrate-test-workable-<run-id>")
     if attempt_label is not None:
         reserved = {"con", "prn", "aux", "nul"} | {f"{prefix}{n}" for prefix in ["com", "lpt"] for n in range(1, 10)}
         if not re.fullmatch(r"[a-z][a-z0-9-]{0,47}", attempt_label) or attempt_label in reserved:
@@ -554,8 +554,8 @@ def run(args):
             assert listening(port), f"Existing required local service {port} unavailable"
         test_url = native.set(database=name).render_as_string(hide_password=False)
         private.append(test_url)
-        env = {**runtime_env, "APP_ENV": "test", "TURIO_WORKABLE_TEST": "1", "TURIO_WORKABLE_DB": name,
-               "TURIO_WORKABLE_NATIVE_DB": native.database, "DATABASE_URL": test_url, "TURIO_TEST_DATABASE_URL": test_url,
+        env = {**runtime_env, "APP_ENV": "test", "CALIBRATE_WORKABLE_TEST": "1", "CALIBRATE_WORKABLE_DB": name,
+               "CALIBRATE_WORKABLE_NATIVE_DB": native.database, "DATABASE_URL": test_url, "CALIBRATE_TEST_DATABASE_URL": test_url,
                "SECRET_KEY": uuid4().hex + uuid4().hex, "OBJECT_STORAGE_ENDPOINT": "http://127.0.0.1:19000",
                "OBJECT_STORAGE_BUCKET": bucket, "OBJECT_STORAGE_ACCESS_KEY": values["OBJECT_STORAGE_ACCESS_KEY"],
                "OBJECT_STORAGE_SECRET_KEY": values["OBJECT_STORAGE_SECRET_KEY"], "BROWSER_AUTOMATION_ENABLED": "false",
@@ -574,7 +574,7 @@ def run(args):
         dataset = write_jobs_csv(out / "jobs.csv", [
             job_row(ats_id="workable-python", url="https://jobs.workable.invalid/python", apply_url="https://jobs.workable.invalid/python", title="Python Engineer", company="Workable Synthetic Labs", description="Python, FastAPI and PostgreSQL. Synthetic posting, no employer contact."),
             job_row(ats_id="workable-design", url="https://jobs.workable.invalid/design", apply_url="https://jobs.workable.invalid/design", title="Graphic Designer", company="Workable Synthetic Studio", description="Illustration and typography. Synthetic posting, no employer contact.")])
-        env.update(JOB_DATASET_PATH=str(dataset), TURIO_WORKABLE_PDF=str(out / "fixture.pdf"), TURIO_WORKABLE_PDF_SHA=sha(pdf))
+        env.update(JOB_DATASET_PATH=str(dataset), CALIBRATE_WORKABLE_PDF=str(out / "fixture.pdf"), CALIBRATE_WORKABLE_PDF_SHA=sha(pdf))
         report["resources"] = {"database": name, "bucket": bucket, "postgres_port": 18543, "storage_port": 19000,
                                "api_port": args.api_port, "frontend_port": args.frontend_port, "owned_creation": True}
         admin = create_engine(native.set(database="postgres"), isolation_level="AUTOCOMMIT", connect_args={"connect_timeout": 5}, pool_size=1, max_overflow=0)

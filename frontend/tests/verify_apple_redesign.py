@@ -131,7 +131,7 @@ async def main(url, output):
         p.on("console", lambda m: errors.append(m.text) if "hydrat" in m.text.lower() else None)
         await p.goto(url + "/login")
         if saved is not None:
-            await p.evaluate("t=>localStorage.setItem('turio-theme',t)", saved)
+            await p.evaluate("t=>localStorage.setItem('calibrate-theme',t)", saved)
         if blocked:
             await ctx.add_init_script("""Storage.prototype.getItem=function(){throw Error('blocked')};
                 Storage.prototype.setItem=function(){throw Error('blocked')};""")
@@ -143,7 +143,7 @@ async def main(url, output):
         await p.reload()
         label = f"theme {system}/{saved}/blocked={blocked}"
         try:
-            await p.wait_for_function("window.__firstTheme && document.querySelector('#turio-theme-toggle')?.disabled===false", timeout=7000)
+            await p.wait_for_function("window.__firstTheme && document.querySelector('#calibrate-theme-toggle')?.disabled===false", timeout=7000)
         except Exception:
             check(label + " control hydrated", False, "Theme toggle missing or disabled")
             await ctx.close()
@@ -189,7 +189,7 @@ async def main(url, output):
         await page.goto(url + "/login")
         for theme, width in [(t, w) for t in ["light", "dark"] for w in [390, 768, 1280]]:
             await page.emulate_media(color_scheme=theme)
-            await page.evaluate("t=>localStorage.setItem('turio-theme',t)", theme)
+            await page.evaluate("t=>localStorage.setItem('calibrate-theme',t)", theme)
             await page.set_viewport_size(dict(width=width, height=900))
             for path in routes:
                 state["public"] = path in {"/", "/login", "/signup"}
@@ -307,7 +307,7 @@ async def main(url, output):
         check("filled answer edit retained", await page.get_by_role("button", name="Edit filled answers", exact=True).is_visible())
         for scheme in ["light", "dark"]:
             await page.emulate_media(color_scheme=scheme)
-            await page.evaluate("t=>localStorage.setItem('turio-theme',t)", scheme)
+            await page.evaluate("t=>localStorage.setItem('calibrate-theme',t)", scheme)
             for status in ["submitted", "verification_failed", "automation_failed"]:
                 app["status"] = status
                 await page.goto(url + "/applications/fixture-app/review")

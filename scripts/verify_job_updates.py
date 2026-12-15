@@ -21,19 +21,19 @@ from app.core.time import utcnow
 
 
 async def main():
-    if os.environ.get("TURIO_INTEGRATION_TEST") != "1":
-        raise SystemExit("This probe requires explicit TURIO_INTEGRATION_TEST=1.")
+    if os.environ.get("CALIBRATE_INTEGRATION_TEST") != "1":
+        raise SystemExit("This probe requires explicit CALIBRATE_INTEGRATION_TEST=1.")
     engine = create_engine(get_settings().database_url)
     if engine.dialect.name != "postgresql":
         raise SystemExit("PostgreSQL is required; SQLite is not a substitute.")
-    external = "turio-verification-" + uuid4().hex
+    external = "calibrate-verification-" + uuid4().hex
     ids = []
     try:
-        with TemporaryDirectory(prefix="turio-job-probe-") as folder:
+        with TemporaryDirectory(prefix="calibrate-job-probe-") as folder:
             path = Path(folder) / "fixture.csv"
             row = {field: "" for field in CSV_FIELDS}
-            row.update(url="https://example.invalid/turio-verification", title="Fixture role",
-                       company="Turio verification fixture", ats_type="ashby", ats_id=external,
+            row.update(url="https://example.invalid/calibrate-verification", title="Fixture role",
+                       company="Calibrate verification fixture", ats_type="ashby", ats_id=external,
                        description="<p>Python   and PostgreSQL</p>")
             def write():
                 with path.open("w", newline="", encoding="utf-8") as handle:

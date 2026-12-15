@@ -40,7 +40,7 @@ def test_variant_permission_rejects_other_posting_company_fields_or_payloads():
     assert all(not public_read(current, URL) for current in altered)
 
 
-@pytest.mark.skipif(os.environ.get('TURIO_BROWSER_TESTS') != '1', reason='Isolated Chromium fixture.')
+@pytest.mark.skipif(os.environ.get('CALIBRATE_BROWSER_TESTS') != '1', reason='Isolated Chromium fixture.')
 async def test_required_hosted_url_question_can_use_reviewed_scalar_transport():
     from playwright.async_api import async_playwright
     from app.adapters import ashby_hosted
@@ -49,7 +49,7 @@ async def test_required_hosted_url_question_can_use_reviewed_scalar_transport():
         try:
             page = await browser.new_page()
             await page.set_content('<div data-field-path="linkedin"><label>LinkedIn URL</label><input type="url"></div>')
-            page._turio_hosted_form = {'_turio_form_controls': [{'definition_id': 'public-fixture', 'controls': [{'identifier': 'nonce', 'title': 'Submit'}]}],
+            page._calibrate_hosted_form = {'_calibrate_form_controls': [{'definition_id': 'public-fixture', 'controls': [{'identifier': 'nonce', 'title': 'Submit'}]}],
                 'sections': [{'fieldEntries': [{'field': {'path': 'linkedin', 'title': 'LinkedIn URL', 'type': 'Url'}, 'isRequired': True}]}]}
             schema = await ashby_hosted.schema(page)
             assert schema['manual_submission_required'] is False

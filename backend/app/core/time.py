@@ -1,6 +1,6 @@
 """Time helpers.
 
-Every timestamp in Turio is timezone-aware UTC. Naive datetimes are rejected
+Every timestamp in Calibrate is timezone-aware UTC. Naive datetimes are rejected
 at the database boundary (see `app.models.types.UTCDateTime`) rather than
 silently compared against aware ones.
 """

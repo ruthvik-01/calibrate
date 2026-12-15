@@ -140,7 +140,7 @@ async def main(url, output):
         assert len(requests) == previous, 'Declined permission must not start preparation'
         await ai.check()
         async def approve_browser(dialog):
-            assert 'Allow Turio' in dialog.message and 'submit' in dialog.message
+            assert 'Allow Calibrate' in dialog.message and 'submit' in dialog.message
             await dialog.accept()
         page.once('dialog', approve_browser)
         await apply.click()

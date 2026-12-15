@@ -28,7 +28,7 @@ def main():
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--sample-size", type=int, default=FINAL_JOBS_PER_CANDIDATE)
     parser.add_argument("--minimum-annotators", type=int, default=2)
-    parser.add_argument("--seed", default="turio-benchmark-v1")
+    parser.add_argument("--seed", default="calibrate-benchmark-v1")
     args = parser.parse_args()
     if args.output.exists():
         raise SystemExit("Choose a new output file.")

@@ -1,5 +1,5 @@
 """
-Generate a clear, approachable, and easy-to-read team summary document for Turio (.docx).
+Generate a clear, approachable, and easy-to-read team summary document for Calibrate (.docx).
 Applies the karpathy-clear-explanations principles:
 - Familiar words, short active sentences, crystal clear analogies.
 - Answers the 'What, Why, How, and Where' for every team member.
@@ -281,7 +281,7 @@ def build_team_documentation():
         # Header (page 2+)
         header_p = s.header.paragraphs[0]
         header_p.alignment = WD_ALIGN_PARAGRAPH.RIGHT
-        r_hdr = header_p.add_run("TURIO — Team Project Overview & Architecture Guide")
+        r_hdr = header_p.add_run("CALIBRATE — Team Project Overview & Architecture Guide")
         r_hdr.font.name = 'Calibri'
         r_hdr.font.size = Pt(8.5)
         r_hdr.font.color.rgb = COLOR_TEXT_MUTED
@@ -310,7 +310,7 @@ def build_team_documentation():
     p_title = doc.add_paragraph()
     p_title.paragraph_format.space_before = Pt(0)
     p_title.paragraph_format.space_after = Pt(8)
-    r_title = p_title.add_run("TURIO: What It Is, How It Works & How We Built It")
+    r_title = p_title.add_run("CALIBRATE: What It Is, How It Works & How We Built It")
     r_title.bold = True
     r_title.font.name = 'Calibri'
     r_title.font.size = Pt(24)
@@ -334,7 +334,7 @@ def build_team_documentation():
         ("Project Goal", "Turn a resume into matched tech jobs and automate applying with 1 click."),
         ("Key Tech Stack", "Python (FastAPI), React / Next.js 14, PostgreSQL 16, SBERT AI, Playwright."),
         ("Current State", "Fully working locally on native Windows. 56,339 jobs imported, 385 tests passing."),
-        ("Who This Guide Is For", "Anyone on our project team who needs to present, demo, or code on Turio.")
+        ("Who This Guide Is For", "Anyone on our project team who needs to present, demo, or code on Calibrate.")
     ]
     for i, (k, v) in enumerate(meta_data):
         row = meta_table.rows[i]
@@ -366,7 +366,7 @@ def build_team_documentation():
     # ==========================================
     # SECTION 1: THE SIMPLE EXPLANATION
     # ==========================================
-    add_heading_1(doc, "1. What is Turio in Plain English?")
+    add_heading_1(doc, "1. What is Calibrate in Plain English?")
 
     add_body_paragraph(
         doc,
@@ -376,24 +376,24 @@ def build_team_documentation():
     )
     add_body_paragraph(
         doc,
-        "Turio solves this by creating one smooth, connected experience from your resume to your submitted application:"
+        "Calibrate solves this by creating one smooth, connected experience from your resume to your submitted application:"
     )
 
     add_callout(
         doc,
         "1. You upload your resume (PDF).\n"
-        "2. Turio reads your skills, projects, and work history automatically (without leaking your data).\n"
-        "3. Turio scores 56,000+ real tech jobs using AI to show you your best matches with explanations.\n"
-        "4. You click 'Apply', and Turio fills the company's real application form for you.\n"
+        "2. Calibrate reads your skills, projects, and work history automatically (without leaking your data).\n"
+        "3. Calibrate scores 56,000+ real tech jobs using AI to show you your best matches with explanations.\n"
+        "4. You click 'Apply', and Calibrate fills the company's real application form for you.\n"
         "5. You review the filled form on screen, make any edits, and approve it.\n"
-        "6. Turio submits the application safely and tracks your progress in your dashboard.",
-        title="THE 6-STEP TURIO WORKFLOW",
+        "6. Calibrate submits the application safely and tracks your progress in your dashboard.",
+        title="THE 6-STEP CALIBRATE WORKFLOW",
         style_type="info"
     )
 
     add_body_paragraph(
         doc,
-        "The key philosophy behind Turio is: Always keep the human in the loop. The AI and automation do the boring typing, "
+        "The key philosophy behind Calibrate is: Always keep the human in the loop. The AI and automation do the boring typing, "
         "but the user always has the final approval before anything is submitted to an employer."
     )
 
@@ -411,7 +411,7 @@ def build_team_documentation():
         p_cap.alignment = WD_ALIGN_PARAGRAPH.CENTER
         p_cap.paragraph_format.space_before = Pt(0)
         p_cap.paragraph_format.space_after = Pt(12)
-        r_cap = p_cap.add_run("Figure 1: Visual overview of the 4 phases in the Turio pipeline.")
+        r_cap = p_cap.add_run("Figure 1: Visual overview of the 4 phases in the Calibrate pipeline.")
         r_cap.font.name = 'Calibri'
         r_cap.font.size = Pt(8.5)
         r_cap.font.italic = True
@@ -425,7 +425,7 @@ def build_team_documentation():
 
     add_body_paragraph(
         doc,
-        "When explaining this project in an interview or project viva, think of Turio as having 4 main parts that talk to each other:"
+        "When explaining this project in an interview or project viva, think of Calibrate as having 4 main parts that talk to each other:"
     )
 
     arch_headers = ["Part", "What It Does", "Tech Used", "Where It Lives in Code"]
@@ -489,11 +489,11 @@ def build_team_documentation():
         "When you want to apply to a job (for example on an Ashby-hosted career page):"
     )
     fill_steps = [
-        ("Form Inspection: ", "Turio opens the real application page in the background and finds every question."),
+        ("Form Inspection: ", "Calibrate opens the real application page in the background and finds every question."),
         ("Auto-Fill from Profile: ", "It puts your name, email, phone, LinkedIn, and original PDF resume in place."),
-        ("Answer Once: ", "If an employer asks a question you haven't answered yet (e.g., 'Do you require sponsorship?'), Turio asks you ONCE. When you answer, Turio saves it in saved_answers and uses it for ALL future applications!"),
+        ("Answer Once: ", "If an employer asks a question you haven't answered yet (e.g., 'Do you require sponsorship?'), Calibrate asks you ONCE. When you answer, Calibrate saves it in saved_answers and uses it for ALL future applications!"),
         ("Review & Approve: ", "You see the filled application preview on your screen. You can edit any answer."),
-        ("Guarded Submit: ", "When you click 'Approve & Submit', Turio sends the data and confirms the employer server replied with FormSubmitSuccess.")
+        ("Guarded Submit: ", "When you click 'Approve & Submit', Calibrate sends the data and confirms the employer server replied with FormSubmitSuccess.")
     ]
     for b_title, b_desc in fill_steps:
         add_bullet_point(doc, b_desc, bold_prefix=b_title)
@@ -545,7 +545,7 @@ def build_team_documentation():
     # SECTION 5: HOW TO RUN AND DEMO THE PROJECT
     # ==========================================
     doc.add_page_break()
-    add_heading_1(doc, "5. How to Run, Test, and Demo Turio")
+    add_heading_1(doc, "5. How to Run, Test, and Demo Calibrate")
 
     add_body_paragraph(
         doc,
@@ -604,7 +604,7 @@ def build_team_documentation():
         add_bullet_point(doc, b_desc, bold_prefix=b_title)
 
     # Save Document
-    output_path = r"D:\College\4-2 project\TURIO_PROJECT_DOCUMENTATION.docx"
+    output_path = r"D:\College\4-2 project\CALIBRATE_PROJECT_DOCUMENTATION.docx"
     print(f"Saving easy-to-understand documentation to {output_path}...")
     doc.save(output_path)
     print("Team-friendly document saved successfully.")

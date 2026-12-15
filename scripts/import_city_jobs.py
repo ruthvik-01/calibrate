@@ -75,7 +75,7 @@ def _write_csv(path: Path, records: list[dict]) -> None:
 
 
 def parse_args(argv: list[str]) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Import jobs from Indian city job hubs into Turio.")
+    parser = argparse.ArgumentParser(description="Import jobs from Indian city job hubs into Calibrate.")
     parser.add_argument(
         "--cities",
         default=",".join(CITY_HUB_BY_KEY.keys()),

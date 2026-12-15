@@ -39,7 +39,7 @@ class Profile(Base):
     work_authorization_status: Mapped[str | None] = mapped_column(String(128), nullable=True)
     sponsorship_required: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
 
-    # Candidate preferences (TURIO-012)
+    # Candidate preferences (CALIBRATE-012)
     preferred_locations: Mapped[list[str] | None] = mapped_column(JsonB, nullable=True)
     preferred_skills: Mapped[list[str] | None] = mapped_column(JsonB, nullable=True)
     remote_only: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)

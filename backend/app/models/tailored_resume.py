@@ -1,4 +1,4 @@
-"""Tailored resume model (TURIO-015)."""
+"""Tailored resume model (CALIBRATE-015)."""
 
 import uuid
 from datetime import datetime

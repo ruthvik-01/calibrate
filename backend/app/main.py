@@ -61,7 +61,7 @@ def create_app() -> FastAPI:
     settings = get_settings()
 
     app = FastAPI(
-        title="Turio API",
+        title="Calibrate API",
         version=settings.app_version,
         lifespan=lifespan,
         # Interactive docs are a development affordance only.

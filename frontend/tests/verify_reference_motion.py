@@ -36,7 +36,7 @@ async def main(url):
         await page.bring_to_front()
         await page.goto(url + "/")
         await page.locator("main h1").wait_for()
-        check("text-only Turio wordmark", (await page.locator('.brand').inner_text()).strip() == 'Turio' and await page.locator('.brand img').count() == 0)
+        check("text-only Calibrate wordmark", (await page.locator('.brand').inner_text()).strip() == 'Calibrate' and await page.locator('.brand img').count() == 0)
         check("header sign in link", await page.locator('header a[href="/login"]').count() == 1)
         check("single login entry", await page.locator('a[href="/login"]').count() == 1)
         check("single signup entry", await page.locator('a[href="/signup"]').count() == 1)

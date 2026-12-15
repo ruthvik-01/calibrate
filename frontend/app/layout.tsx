@@ -11,8 +11,8 @@ import { MotionProvider } from "@/components/route-motion";
 import { THEME_BOOTSTRAP } from "@/lib/theme";
 
 export const metadata: Metadata = {
-  title: "Turio",
-  description: "Search jobs, reuse your resume and track your applications with Turio.",
+  title: "Calibrate",
+  description: "Search jobs, reuse your resume and track your applications with Calibrate.",
 };
 
 export const viewport: Viewport = {
@@ -25,7 +25,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
-        <script id="turio-theme" dangerouslySetInnerHTML={{ __html: THEME_BOOTSTRAP }} />
+        <script id="calibrate-theme" dangerouslySetInnerHTML={{ __html: THEME_BOOTSTRAP }} />
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
         <link
@@ -36,7 +36,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       <body>
         <GlassStyles />
         <Atmosphere />
-        <SessionProvider><BulkRunProvider><MotionProvider><a className="skip-link" href="#main-content">Skip to content</a><Header /><div id="main-content">{children}</div><footer className="site-footer"><span className="footer-wordmark">Turio</span><span>Review before submitting.</span></footer></MotionProvider></BulkRunProvider></SessionProvider>
+        <SessionProvider><BulkRunProvider><MotionProvider><a className="skip-link" href="#main-content">Skip to content</a><Header /><div id="main-content">{children}</div><footer className="site-footer"><span className="footer-wordmark">Calibrate</span><span>Review before submitting.</span></footer></MotionProvider></BulkRunProvider></SessionProvider>
       </body>
     </html>
   );

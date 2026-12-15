@@ -1,4 +1,4 @@
-"""Approval-gated outreach model (TURIO-019)."""
+"""Approval-gated outreach model (CALIBRATE-019)."""
 
 import uuid
 from datetime import datetime

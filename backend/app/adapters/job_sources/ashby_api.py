@@ -146,7 +146,7 @@ class AshbyAPIAdapter(JobSourceAdapter):
             timeout=self.timeout,
             follow_redirects=True,
             limits=httpx.Limits(max_connections=self.concurrency + 20, max_keepalive_connections=min(40, self.concurrency)),
-            headers={"User-Agent": "Turio-AshbySync/1.0"},
+            headers={"User-Agent": "Calibrate-AshbySync/1.0"},
         ) as client:
             async def run_one(slug: str, company: str) -> tuple[str, list[dict[str, Any]]]:
                 async with sem:

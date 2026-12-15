@@ -37,9 +37,9 @@ COPY alembic.ini ./
 
 # Run unprivileged. Nothing is written to disk at runtime: resumes go to object
 # storage and PostgreSQL holds the metadata.
-RUN useradd --create-home --uid 10001 turio \
- && chown -R turio:turio /app
-USER turio
+RUN useradd --create-home --uid 10001 calibrate \
+ && chown -R calibrate:calibrate /app
+USER calibrate
 
 EXPOSE 8000
 
