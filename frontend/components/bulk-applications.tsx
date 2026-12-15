@@ -1,11 +1,12 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useState, type Dispatch, type SetStateAction } from "react";
-import { saveApplicationAnswers } from "@/lib/api";
-import { automaticBlocker, filledValue, sharedQuestionKey } from "@/lib/bulk";
+import { saveApplicationAnswers, type ApplicationAnswerInput } from "@/lib/api";
+import { automaticBlocker, BATCH_SIZE_PRESETS, estimateBulkSeconds, formatBulkDuration } from "@/lib/bulk";
 import type { Application, Field, Job } from "@/lib/types";
-import { Notice, Status } from "./ui";
+import { Empty, Notice, Status } from "./ui";
 import { Select } from "./select";
+import { QuickAnswerInput } from "./quick-answer-input";
 import { useBulkRun } from "./bulk-run";
 
 export function BulkApplications({
@@ -17,6 +18,9 @@ export function BulkApplications({
   onBusyChange,
   initialApplications,
   onUpdated,
+  variant = "full",
+  focusMode = "all",
+  sbertBatch,
 }: {
   selected: Record<string, Job>;
   onSelect: Dispatch<SetStateAction<Record<string, Job>>>;
@@ -26,6 +30,9 @@ export function BulkApplications({
   onBusyChange?: (busy: boolean) => void;
   initialApplications?: Application[];
   onUpdated?: () => void;
+  variant?: "full" | "focused";
+  focusMode?: "all" | "ready_only";
+  sbertBatch?: { count: number; onCountChange: (count: number) => void; onSelect: (count: number) => void };
 }) {
   const run = useBulkRun();
   const busy = externalBusy || run.running;
@@ -33,9 +40,9 @@ export function BulkApplications({
   const [bulkApproved, setBulkApproved] = useState(false);
   const [bulkAiConsent, setBulkAiConsent] = useState(false);
   const [sharedValues, setSharedValues] = useState<Record<string, Field["value"]>>({});
-  const [showPrepared, setShowPrepared] = useState(false);
 
   const selectedCount = Object.keys(selected).length;
+  const isFocused = variant === "focused";
 
   useEffect(() => {
     onBusyChange?.(run.running);
@@ -48,10 +55,6 @@ export function BulkApplications({
   useEffect(() => {
     setBulkApproved(false);
   }, [selected]);
-
-  useEffect(() => {
-    if (run.running || selectedCount > 0) setShowPrepared(true);
-  }, [run.running, selectedCount]);
 
   async function prepareBulk(failedOnly = false, automatic = false) {
     if (busy) return;
@@ -84,30 +87,122 @@ export function BulkApplications({
   }
 
   async function submitBulk() {
-    if (busy || bulkMode !== "automatic" || !bulkApproved || !automaticQueue.length) return;
+    if (busy || !bulkApproved || !automaticQueue.length) return;
+    if (!isFocused && bulkMode !== "automatic") return;
     setBulkApproved(false);
     await run.submitReady();
     onUpdated?.();
   }
 
-  // Results live in the provider and outlive this page, so show every prepared job,
-  // not just the ones selected on the page the user happens to be on.
   const selectedResults = Object.values(run.results);
-  const automaticQueue = selectedResults.filter(
+  const trackedResults = selectedResults.filter(
+    (result) => result.active || result.queued || result.liveStatus || result.error || result.stage === "submit",
+  );
+  const finishedCount = trackedResults.filter((result) => !result.queued && !result.active && (result.finishedAt || result.error || result.application?.status === "submitted" || result.application?.status === "ready_for_review" || result.application?.status === "needs_input")).length;
+  const remainingEtaSeconds = run.progress
+    ? Math.max(0, (run.progress.total - Math.max(0, run.progress.done - 1)) * (bulkMode === "automatic" ? 22 : 6))
+    : 0;
+  const agentActivitySection = trackedResults.length > 0 && (run.running || !isFocused || trackedResults.some((r) => r.active || r.queued || r.stage === "submit" || !!r.error || r.liveStatus)) && (
+    <section className={`panel detail-panel matte-surface${run.running ? " bulk-active" : ""}`} style={{ marginBottom: 24 }} aria-live="polite">
+      <div className="bulk-section-head">
+        <div>
+          <h2 style={{ margin: 0, fontSize: 18 }}>Agent activity</h2>
+          <p className="small muted" style={{ margin: "4px 0 0" }}>
+            {run.running && run.progress
+              ? `Running ${run.progress.done} of ${run.progress.total} · Est. ${formatBulkDuration(remainingEtaSeconds)} remaining`
+              : `${finishedCount} of ${trackedResults.length} processed by the browser agent`}
+          </p>
+        </div>
+        <span className="bulk-field-count">
+          {run.running && run.progress ? `${run.progress.done}/${run.progress.total}` : `${trackedResults.length} tracked`}
+        </span>
+      </div>
+      {run.running && run.progress && (
+        <div className="progress-track" style={{ marginTop: 12, marginBottom: 8 }}>
+          <span style={{ width: `${Math.max(4, Math.round((run.progress.done / run.progress.total) * 100))}%` }} />
+        </div>
+      )}
+      <ol className="bulk-result-list bulk-agent-list">
+        {trackedResults.map((result) => {
+          const app = result.application;
+          const live = result.liveStatus;
+          const stepLabel = result.active
+            ? (live?.message || "Running browser agent…")
+            : result.queued
+              ? (live?.message || "Queued…")
+              : result.error
+                ? result.error
+                : (live?.message || (app ? `Status: ${app.status.replaceAll("_", " ")}` : "Done"));
+          return (
+            <li key={result.job.id} className={`bulk-result-row bulk-agent-row${result.active ? " is-active-job" : ""}`}>
+              <div className="bulk-result-top">
+                <div className="bulk-result-info">
+                  <span className="bulk-result-title">{result.job.title}</span>
+                  <span className="bulk-result-sub">
+                    {result.job.company}
+                    {result.job.location ? ` · ${result.job.location}` : ""}
+                  </span>
+                </div>
+                <div className="bulk-result-actions">
+                  {result.active ? (
+                    <span className="agent-step-pill is-running">
+                      <span className="spinner" aria-hidden="true" />
+                      {live?.stage ? live.stage.replaceAll("_", " ") : "running"}
+                    </span>
+                  ) : result.queued ? (
+                    <span className="agent-step-pill">queued</span>
+                  ) : app ? (
+                    <Status value={app.status} />
+                  ) : (
+                    <span className="agent-step-pill is-error">failed</span>
+                  )}
+                  {app && (
+                    <Link className="checklist-link" href={`/applications/${app.id}`}>
+                      Open →
+                    </Link>
+                  )}
+                </div>
+              </div>
+              <p className={`bulk-result-note${result.error ? " is-error-text" : ""}`}>
+                {stepLabel}
+              </p>
+            </li>
+          );
+        })}
+      </ol>
+    </section>
+  );
+  const readyResults = selectedResults.filter(
     (result) =>
       result.application &&
       !result.error &&
+      result.application.status === "ready_for_review" &&
+      result.application.missing_fields.length === 0,
+  );
+  const automaticQueue = readyResults.filter(
+    (result) =>
+      result.application &&
       !run.heldForReview[result.job.id] &&
       automaticBlocker(result.application) === null,
   );
+
   const sharedQuestions = new Map<string, { field: Field; application: Application; count: number }>();
   for (const result of selectedResults) {
     const application = result.application;
     if (!application || !["needs_input", "ready_for_review"].includes(application.status)) continue;
     for (const field of application.fields) {
-      const key = sharedQuestionKey(field);
+      const key = `${field.input_type}:${field.normalized_intent}:${field.label.toLowerCase().replaceAll("résumé", "resume").replace(/[^a-z0-9 ]/g, " ").trim().replace(/\s+/g, " ")}:${JSON.stringify(field.options)}`;
+      const isContactFact =
+        ["full_name", "first_name", "last_name", "current_employer", "email", "phone", "location", "linkedin_url", "github_url", "portfolio_url"].includes(field.normalized_intent) &&
+        ["text", "email", "tel", "url"].includes(field.input_type);
+      const canonicalKey = isContactFact
+        ? `contact:${field.normalized_intent}`
+        : ["sponsorship_required", "work_authorization_status"].includes(field.normalized_intent)
+          ? `canonical:${field.normalized_intent}:${field.input_type}:${JSON.stringify(field.options)}`
+          : key;
       if (
-        !key ||
+        field.input_type === "file" ||
+        (field.input_type === "checkbox" && field.required) ||
         !field.required ||
         ["profile", "ai_profile", "application_only"].includes(field.value_source) ||
         (field.user_confirmed &&
@@ -116,8 +211,11 @@ export function BulkApplications({
           (!Array.isArray(field.value) || field.value.length))
       )
         continue;
-      const previous = sharedQuestions.get(key);
-      sharedQuestions.set(key, previous ? { ...previous, count: previous.count + 1 } : { field, application, count: 1 });
+      const previous = sharedQuestions.get(canonicalKey);
+      sharedQuestions.set(
+        canonicalKey,
+        previous ? { ...previous, count: previous.count + 1 } : { field, application, count: 1 },
+      );
     }
   }
 
@@ -125,21 +223,229 @@ export function BulkApplications({
     setBulkApproved(false);
     run.setError("");
     try {
+      const byApp = new Map<string, { application: Application; answers: ApplicationAnswerInput[] }>();
       for (const [key, question] of sharedQuestions) {
         const value = sharedValues[key];
         if (value === undefined || value === null || value === "" || (Array.isArray(value) && !value.length)) continue;
-        await saveApplicationAnswers(question.application, [
-          { field_id: question.field.id, value, user_confirmed: true, save_for_reuse: true },
-        ]);
+        const entry = byApp.get(question.application.id) ?? { application: question.application, answers: [] };
+        entry.answers.push({ field_id: question.field.id, value, user_confirmed: true, save_for_reuse: true });
+        byApp.set(question.application.id, entry);
+      }
+      for (const { application, answers } of byApp.values()) {
+        await saveApplicationAnswers(application, answers);
       }
       await run.refreshResults(selectedResults.map((result) => result.job.id));
       onUpdated?.();
       setSharedValues({});
-      run.setNotice("Shared answers saved across matching pending applications.");
+      run.setNotice("Answers saved across matching pending applications.");
     } catch (caught) {
       run.setError((caught as Error).message);
     }
   }
+
+  const requiredFieldsSection = sharedQuestions.size > 0 && (
+    <section className="panel detail-panel matte-surface" style={{ marginBottom: 24 }}>
+      <div className="bulk-section-head">
+        <div>
+          <h2 style={{ margin: 0, fontSize: 18 }}>Required fields to fill</h2>
+          <p className="small muted" style={{ margin: "4px 0 0" }}>
+            Save once to update matching pending applications.
+          </p>
+        </div>
+        <span className="bulk-field-count">{sharedQuestions.size} remaining</span>
+      </div>
+      <div className="bulk-shared-grid">
+        {Array.from(sharedQuestions, ([key, { field, count }]) => (
+          <div key={key} className="bulk-shared-field">
+            <div className="bulk-shared-field-head">
+              <span>{field.label} *</span>
+              <span className="bulk-field-count">
+                {count} {count === 1 ? "app" : "apps"}
+              </span>
+            </div>
+            {field.input_type === "select" || field.input_type === "multiselect" ? (
+              field.input_type === "multiselect" ? (
+                <Select
+                  multiple
+                  disabled={busy}
+                  value={(sharedValues[key] as string[]) || []}
+                  onChange={(value) => setSharedValues((values) => ({ ...values, [key]: value }))}
+                  options={field.options}
+                />
+              ) : (
+                <Select
+                  disabled={busy}
+                  value={String(sharedValues[key] ?? "")}
+                  onChange={(value) => setSharedValues((values) => ({ ...values, [key]: value }))}
+                  options={field.options}
+                />
+              )
+            ) : field.input_type === "textarea" ? (
+              <textarea
+                name={`shared-${field.field_key}`}
+                disabled={busy}
+                maxLength={10000}
+                value={String(sharedValues[key] ?? "")}
+                onChange={(e) => setSharedValues((values) => ({ ...values, [key]: e.target.value }))}
+              />
+            ) : (
+              <QuickAnswerInput
+                field={field}
+                disabled={busy}
+                value={String(sharedValues[key] ?? "")}
+                onChange={(value) => setSharedValues((values) => ({ ...values, [key]: value }))}
+              />
+            )}
+            {field.help_text && <span className="small muted">{field.help_text}</span>}
+          </div>
+        ))}
+      </div>
+      <button
+        type="button"
+        className="button primary small"
+        style={{ marginTop: 16 }}
+        disabled={
+          busy ||
+          !Object.values(sharedValues).some(
+            (value) => value !== null && value !== "" && (!Array.isArray(value) || !!value.length),
+          )
+        }
+        onClick={() => void saveSharedAnswers()}
+      >
+        Save answers
+      </button>
+    </section>
+  );
+
+  const readyToSubmitSection = readyResults.length > 0 && (
+    <section className="panel detail-panel matte-surface" style={{ marginBottom: 24 }}>
+      <div className="bulk-section-head">
+        <div>
+          <h2 style={{ margin: 0, fontSize: 18 }}>Ready to submit</h2>
+          <p className="small muted" style={{ margin: "4px 0 0" }}>
+            All required fields are confirmed for these applications.
+          </p>
+        </div>
+        <span className="bulk-field-count">{readyResults.length} ready</span>
+      </div>
+      <ol className={`bulk-result-list${run.running ? " bulk-active" : ""}`}>
+        {readyResults.map((result) => {
+          const isHeld = !!run.heldForReview[result.job.id];
+          const blocker = result.application ? automaticBlocker(result.application) : null;
+          const showAutomaticControls = isFocused || bulkMode === "automatic";
+          return (
+            <li key={result.job.id} className="bulk-result-row">
+              <div className="bulk-result-top">
+                <div className="bulk-result-info">
+                  <span className="bulk-result-title">{result.job.title}</span>
+                  <span className="bulk-result-sub">
+                    {result.job.company}
+                    {result.job.location ? ` · ${result.job.location}` : ""}
+                  </span>
+                </div>
+                <div className="bulk-result-actions">
+                  <Status value="ready_for_review" />
+                  {showAutomaticControls && !blocker && (
+                    <label className="bulk-hold-toggle">
+                      <input
+                        name={`hold-${result.job.id}`}
+                        type="checkbox"
+                        checked={isHeld}
+                        disabled={busy}
+                        onChange={(e) => {
+                          run.setHeldForReview((values) => ({ ...values, [result.job.id]: e.target.checked }));
+                          setBulkApproved(false);
+                        }}
+                      />
+                      <span>Hold</span>
+                    </label>
+                  )}
+                  {result.application && (
+                    <Link className="checklist-link" href={`/applications/${result.application.id}`}>
+                      Open →
+                    </Link>
+                  )}
+                </div>
+              </div>
+              {showAutomaticControls && (isHeld || blocker) && (
+                <p className="bulk-result-note">
+                  {isHeld ? "Held for your review; excluded from batch submission." : blocker}
+                </p>
+              )}
+            </li>
+          );
+        })}
+      </ol>
+      {(isFocused || bulkMode === "automatic") && automaticQueue.length > 0 && (
+        <div className="bulk-approve-bar">
+          <div className="bulk-approve-head">
+            <strong>{automaticQueue.length} ready for submission</strong>
+            <span className="small muted">Approval lasts 15 min; changed answers require new approval.</span>
+          </div>
+          <div className="bulk-approve-row">
+            <label className="bulk-consent-row" style={{ margin: 0, flex: 1 }}>
+              <input
+                name="bulk_approved"
+                type="checkbox"
+                checked={bulkApproved}
+                disabled={busy}
+                onChange={(e) => setBulkApproved(e.target.checked)}
+              />
+              <span>
+                I explicitly approve submitting the eligible applications above with these prepared answers and my stored resume.
+              </span>
+            </label>
+            <button
+              type="button"
+              className="button primary small"
+              disabled={busy || !bulkApproved}
+              onClick={() => void submitBulk()}
+            >
+              Approve & submit ({automaticQueue.length})
+            </button>
+          </div>
+        </div>
+      )}
+    </section>
+  );
+
+  if (isFocused) {
+    if (focusMode === "ready_only") {
+      return (
+        <>
+          {run.error && <Notice kind="error">{run.error}</Notice>}
+          {run.notice && <Notice>{run.notice}</Notice>}
+          {agentActivitySection}
+          {readyToSubmitSection}
+        </>
+      );
+    }
+    return (
+      <>
+        {run.error && <Notice kind="error">{run.error}</Notice>}
+        {run.notice && <Notice>{run.notice}</Notice>}
+        {agentActivitySection}
+        {requiredFieldsSection}
+        {readyToSubmitSection}
+        {!loading && !sharedQuestions.size && !readyResults.length && !trackedResults.length && (
+          <Empty
+            title="No pending fields or ready applications"
+            action={
+              <Link href="/jobs" className="button secondary">
+                Browse jobs
+              </Link>
+            }
+          >
+            Select jobs on the Jobs page and prepare them to see required questions and ready-to-submit applications here.
+          </Empty>
+        )}
+      </>
+    );
+  }
+
+  const pendingPreparedCount = trackedResults.filter(
+    (r) => r.application && ["needs_input", "ready_for_review"].includes(r.application.status),
+  ).length;
 
   return (
     <>
@@ -154,20 +460,49 @@ export function BulkApplications({
             <h2>Bulk applications</h2>
             <span className="small muted">
               {selectedCount} selected
-              {bulkMode === "automatic" && selectedResults.length > 0 ? ` · ${automaticQueue.length} ready` : ""}
+              {selectedCount > 0 ? ` · Est. ${formatBulkDuration(estimateBulkSeconds(selectedCount, bulkMode))}` : ""}
             </span>
           </div>
-          {selectedResults.length > 0 && (
+        </div>
+
+        {sbertBatch && (
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap", paddingBottom: 12, marginBottom: 12, borderBottom: "1px solid var(--hairline)" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+              <span className="small muted" style={{ fontWeight: 500 }}>Top SBERT batch:</span>
+              {BATCH_SIZE_PRESETS.map((preset) => (
+                <button
+                  key={preset}
+                  type="button"
+                  className={`button secondary small${sbertBatch.count === preset ? " is-active" : ""}`}
+                  style={{ minHeight: 32, padding: "4px 10px", fontSize: 12.5 }}
+                  disabled={busy}
+                  onClick={() => sbertBatch.onCountChange(preset)}
+                >
+                  {preset} ({formatBulkDuration(estimateBulkSeconds(preset, bulkMode))})
+                </button>
+              ))}
+              <input
+                name="sbert_batch_count"
+                aria-label="Number of top SBERT jobs to select"
+                type="number"
+                min={1}
+                max={500}
+                value={sbertBatch.count}
+                disabled={busy}
+                onChange={(e) => sbertBatch.onCountChange(Math.max(1, Math.min(500, Number(e.target.value) || 1)))}
+                style={{ width: 72, minHeight: 32, padding: "4px 10px" }}
+              />
+            </div>
             <button
               type="button"
-              className="text-button small"
-              aria-expanded={showPrepared}
-              onClick={() => setShowPrepared((v) => !v)}
+              className="button secondary small"
+              disabled={busy}
+              onClick={() => sbertBatch.onSelect(sbertBatch.count)}
             >
-              Prepared ({selectedResults.length}) {showPrepared ? "▴" : "▾"}
+              Select top {sbertBatch.count} (SBERT)
             </button>
-          )}
-        </div>
+          </div>
+        )}
 
         <div className="bulk-controls-row">
           <div className="bulk-mode-select">
@@ -180,8 +515,8 @@ export function BulkApplications({
                 setBulkApproved(false);
               }}
               options={[
-                { value: "review", label: "Fill & review" },
-                { value: "automatic", label: "Automatic submission" },
+                { value: "review", label: "Fill & review (~6s/job)" },
+                { value: "automatic", label: "Automatic submission (~22s/job)" },
               ]}
             />
           </div>
@@ -244,6 +579,7 @@ export function BulkApplications({
 
         <label className="bulk-consent-row">
           <input
+            name="bulk_ai_consent"
             type="checkbox"
             checked={bulkAiConsent}
             disabled={busy}
@@ -253,174 +589,22 @@ export function BulkApplications({
             Use AI for unfamiliar employer fields in this batch (field labels/options sent to the AI assistance service; profile values stay local).
           </span>
         </label>
-
-        {!!sharedQuestions.size && (
-          <div className="bulk-shared-box">
-            <h3>Answer once for selected applications</h3>
-            <p className="small muted">
-              Confirmed answers update matching questions across your pending applications.
-            </p>
-            {Array.from(sharedQuestions, ([key, { field, count }]) => (
-              <label key={key} style={{ marginTop: 14 }}>
-                {field.label} *{" "}
-                <span className="small muted">
-                  ({count} pending {count === 1 ? "field" : "fields"})
-                </span>
-                {field.input_type === "select" || field.input_type === "multiselect" ? (
-                  field.input_type === "multiselect" ? (
-                    <Select
-                      multiple
-                      disabled={busy}
-                      value={(sharedValues[key] as string[]) || []}
-                      onChange={(value) => setSharedValues((values) => ({ ...values, [key]: value }))}
-                      options={field.options}
-                    />
-                  ) : (
-                    <Select
-                      disabled={busy}
-                      value={String(sharedValues[key] ?? "")}
-                      onChange={(value) => setSharedValues((values) => ({ ...values, [key]: value }))}
-                      options={field.options}
-                    />
-                  )
-                ) : field.input_type === "textarea" ? (
-                  <textarea
-                    disabled={busy}
-                    maxLength={10000}
-                    value={String(sharedValues[key] ?? "")}
-                    onChange={(e) => setSharedValues((values) => ({ ...values, [key]: e.target.value }))}
-                  />
-                ) : (
-                  <input
-                    disabled={busy}
-                    type={["email", "tel", "url", "number"].includes(field.input_type) ? field.input_type : "text"}
-                    maxLength={10000}
-                    value={String(sharedValues[key] ?? "")}
-                    onChange={(e) => setSharedValues((values) => ({ ...values, [key]: e.target.value }))}
-                  />
-                )}
-                {field.help_text && <span className="small muted">{field.help_text}</span>}
-              </label>
-            ))}
-            <button
-              type="button"
-              className="button secondary small"
-              style={{ marginTop: 14 }}
-              disabled={
-                busy ||
-                !Object.values(sharedValues).some(
-                  (value) => value !== null && value !== "" && (!Array.isArray(value) || !!value.length),
-                )
-              }
-              onClick={() => void saveSharedAnswers()}
-            >
-              Save shared answers
-            </button>
-          </div>
-        )}
-
-        {showPrepared && selectedResults.length > 0 && (
-          <ol className={`bulk-result-list${run.running ? " bulk-active" : ""}`}>
-            {selectedResults.map((result) => {
-              const isHeld = !!run.heldForReview[result.job.id];
-              const blocker = result.application ? automaticBlocker(result.application) : null;
-              const missingCount = result.application?.missing_fields.length ?? 0;
-              return (
-                <li key={result.job.id} className="bulk-result-row">
-                  <div className="bulk-result-top">
-                    <div className="bulk-result-info">
-                      <span className="bulk-result-title">{result.job.title}</span>
-                      <span className="bulk-result-sub">
-                        {result.job.company}
-                        {missingCount > 0 ? ` · ${missingCount} required answers needed` : ""}
-                      </span>
-                      {result.error && (
-                        <span className="bulk-result-error" role="alert">
-                          {result.error}
-                        </span>
-                      )}
-                    </div>
-                    <div className="bulk-result-actions">
-                      {result.application && <Status value={result.application.status} />}
-                      {result.application && bulkMode === "automatic" && (
-                        <label className="bulk-hold-toggle">
-                          <input
-                            type="checkbox"
-                            checked={isHeld}
-                            disabled={busy}
-                            onChange={(e) => {
-                              run.setHeldForReview((values) => ({ ...values, [result.job.id]: e.target.checked }));
-                              setBulkApproved(false);
-                            }}
-                          />
-                          <span>Hold</span>
-                        </label>
-                      )}
-                      {result.application && (
-                        <Link className="checklist-link" href={`/applications/${result.application.id}`}>
-                          Open →
-                        </Link>
-                      )}
-                    </div>
-                  </div>
-                  {result.application && bulkMode === "automatic" && (isHeld || blocker) && (
-                    <p className="bulk-result-note">
-                      {isHeld ? "Held for your review; excluded from automatic submission." : blocker}
-                    </p>
-                  )}
-                  {result.application && result.application.fields.length > 0 && (
-                    <details className="bulk-fields-details">
-                      <summary>Filled fields ({result.application.fields.length})</summary>
-                      <dl>
-                        {result.application.fields.map((field) => (
-                          <div className="answer-row" key={field.id}>
-                            <dt>{field.label}</dt>
-                            <dd title={filledValue(field)}>
-                              {filledValue(field)}
-                              {!field.user_confirmed && <span className="small muted"> · not confirmed</span>}
-                            </dd>
-                            {field.help_text && <span className="help">{field.help_text}</span>}
-                          </div>
-                        ))}
-                      </dl>
-                    </details>
-                  )}
-                </li>
-              );
-            })}
-          </ol>
-        )}
-
-        {bulkMode === "automatic" && selectedResults.length > 0 && (
-          <div className="bulk-approve-bar">
-            <div className="bulk-approve-head">
-              <strong>{automaticQueue.length} ready for submission</strong>
-              <span className="small muted">Approval lasts 15 min; changed answers require new approval.</span>
-            </div>
-            <div className="bulk-approve-row">
-              <label className="bulk-consent-row" style={{ margin: 0, flex: 1 }}>
-                <input
-                  type="checkbox"
-                  checked={bulkApproved}
-                  disabled={busy || !automaticQueue.length}
-                  onChange={(e) => setBulkApproved(e.target.checked)}
-                />
-                <span>
-                  I explicitly approve submitting the eligible applications above with these prepared answers and my stored resume.
-                </span>
-              </label>
-              <button
-                type="button"
-                className="button primary small"
-                disabled={busy || !bulkApproved || !automaticQueue.length}
-                onClick={() => void submitBulk()}
-              >
-                Approve & submit ({automaticQueue.length})
-              </button>
-            </div>
-          </div>
+        {bulkMode === "automatic" && selectedCount > 40 && (
+          <p className="small muted" style={{ margin: "10px 0 0" }}>
+            Tip: Automatic approval lasts 15 minutes (~40 jobs per batch). Batches of 10 or 20 finish within one approval window.
+          </p>
         )}
       </section>
+
+      {agentActivitySection}
+      {!run.running && pendingPreparedCount > 0 && (
+        <Notice>
+          {pendingPreparedCount} prepared application{pendingPreparedCount === 1 ? "" : "s"} need required answers or final review.{" "}
+          <Link className="inline-link" href="/applications">
+            Complete on Applications →
+          </Link>
+        </Notice>
+      )}
     </>
   );
 }

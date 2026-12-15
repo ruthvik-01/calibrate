@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.errors import AppError
 from app.core.time import utcnow
 from app.ml import encoder
-from app.ml.scoring import baseline_scores, candidate_text, cosine, digest, job_text, load_config, structured_evidence
+from app.ml.scoring import candidate_text, cosine, digest, job_text, load_config, structured_evidence
 from app.models.matching import JobMatch
 from app.models.profile import Profile
 from app.repositories import jobs as job_repo
@@ -42,9 +42,15 @@ async def semantic_scores(session, user_id, profile, jobs, config) -> list[float
         cached.update({v["cache_key"]: v["vector"] for v in values})
         if len(buffered_values) >= 200:
             await repo.store_vectors(session, buffered_values)
+            if session.bind is not None and session.bind.dialect.name == "postgresql":
+                await session.commit()
+                await repo.lock_user(session, user_id)
             buffered_values = []
     if buffered_values:
         await repo.store_vectors(session, buffered_values)
+        if session.bind is not None and session.bind.dialect.name == "postgresql":
+            await session.commit()
+            await repo.lock_user(session, user_id)
 
     candidate_vec = np.array(cached[keys[0]], dtype=np.float32)
     job_matrix = np.array([cached[key] for key in keys[1:]], dtype=np.float32)
@@ -65,6 +71,8 @@ def to_data(row, job) -> MatchData:
 
 
 async def generate(session: AsyncSession, user_id: UUID, method: str = "sbert", *, checkpoint=None) -> MatchPage:
+    if method != "sbert":
+        raise AppError("VALIDATION_ERROR", "Only SBERT matching is supported.", 422)
     profile = await get_profile(session, user_id=user_id)
     if not candidate_text(profile).strip():
         raise AppError("MISSING_REQUIRED_FIELD", "Add skills, experience or preferred roles before matching.", 422)
@@ -76,18 +84,15 @@ async def generate(session: AsyncSession, user_id: UUID, method: str = "sbert", 
     if current and all(row.profile_version == profile.version and row.inventory_hash == fingerprint and row.ranking_config_version == signature for row in current):
         return await list_matches(session, user_id, method)
     jobs = await job_repo.matching_jobs(session)
-    if method == "sbert":
-        scores = await semantic_scores(session, user_id, profile, jobs, config) if jobs else []
-    else:
-        scores = await asyncio.to_thread(baseline_scores, candidate_text(profile), [job_text(job) for job in jobs], method)
+    scores = await semantic_scores(session, user_id, profile, jobs, config) if jobs else []
     rows = []
     for job, semantic in zip(jobs, scores):
         final, evidence = structured_evidence(profile, job, semantic, config, utcnow().date())
         evidence["method"] = method
         evidence["weights"] = config["weights"]
         rows.append(JobMatch(user_id=user_id, job_id=job.id, method=method,
-            model_name=config["model_name"] if method == "sbert" else f"{method}-baseline",
-            model_version=config["model_revision"] if method == "sbert" else "v1",
+            model_name=config["model_name"],
+            model_version=config["model_revision"],
             ranking_config_version=signature, inventory_hash=fingerprint, profile_version=profile.version,
             job_hash=job.content_hash, final_score=final, explanation_payload=evidence))
     version_now = await session.scalar(select(Profile.version).where(Profile.user_id == user_id))
@@ -101,7 +106,9 @@ async def generate(session: AsyncSession, user_id: UUID, method: str = "sbert", 
     return await list_matches(session, user_id, method)
 
 
-async def list_matches(session: AsyncSession, user_id: UUID, method: str, limit: int = 20, offset: int = 0) -> MatchPage:
+async def list_matches(session: AsyncSession, user_id: UUID, method: str = "sbert", limit: int = 20, offset: int = 0) -> MatchPage:
+    if method != "sbert":
+        raise AppError("VALIDATION_ERROR", "Only SBERT matching is supported.", 422)
     profile_version = await get_profile_version(session, user_id=user_id)
     fingerprint = await job_repo.inventory_fingerprint(session)
     signature = config_identity(load_config())

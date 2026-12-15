@@ -36,14 +36,14 @@ async def test_enqueue_is_durable_idempotent_and_aliases_active_work(client):
     run = first.json()["data"]
     assert run["state"] == "queued" and run["result"] is None
     assert (await enqueue(client, headers)).json()["data"]["id"] == run["id"]
-    alias = await enqueue(client, headers, key="alias", method="keyword")
+    alias = await enqueue(client, headers, key="alias", method="sbert")
     assert alias.json()["data"]["id"] == run["id"]
-    changed = await enqueue(client, headers, method="sbert")
+    changed = await enqueue(client, headers, kind="jobs_refresh")
     assert changed.status_code == 409
     listing = (await client.get("/api/v1/runs?state=queued", headers=headers)).json()["data"]
     assert listing["total"] == 1
     await client.post(f"/api/v1/runs/{run['id']}/cancel", headers=headers)
-    replayed_alias = await enqueue(client, headers, key="alias", method="keyword")
+    replayed_alias = await enqueue(client, headers, key="alias", method="sbert")
     assert replayed_alias.json()["data"]["id"] == run["id"]
     assert replayed_alias.json()["data"]["state"] == "cancelled"
 
@@ -216,7 +216,7 @@ async def test_matching_checkpoint_preserves_previous_results(client, session, t
         raise AppError("RUN_INTERRUPTED", "Fixture lease lost.", 409)
 
     with pytest.raises(AppError):
-        await matching.generate(session, user_id, "keyword", checkpoint=lost)
+        await matching.generate(session, user_id, "sbert", checkpoint=lost)
     await session.rollback()
     assert list((await session.execute(select(JobMatch.id))).scalars()) == previous
 

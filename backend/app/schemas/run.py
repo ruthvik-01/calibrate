@@ -22,7 +22,7 @@ class RunCreate(BaseModel):
         if self.kind == "jobs_refresh" and self.method is not None:
             raise ValueError("Job refresh does not accept a matching method.")
         if self.kind == "matches_refresh" and self.method is None:
-            self.method = "keyword"
+            self.method = "sbert"
         return self
 
 

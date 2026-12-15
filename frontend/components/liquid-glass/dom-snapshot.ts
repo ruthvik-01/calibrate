@@ -795,7 +795,8 @@ export function drawDom(ctx: CanvasRenderingContext2D, root: Element, options: D
     }
     if (element instanceof HTMLImageElement) {
       const src = element.currentSrc || element.src
-      if (!src) return
+      if (!src || element.hasAttribute('data-glass-skip') || element.closest('[data-glass-skip]')) return
+      if (!isSameOrigin(src)) return
       // The element itself when the canvas stays readable, otherwise our own CORS copy.
       const image = element.complete && element.naturalWidth && isClean(element, src) ? element : imageCopy(src)
       if (isLoaded(image, onStale) && isClean(image, src)) drawFitted(ctx, image, image.naturalWidth, image.naturalHeight, box, radius, style)

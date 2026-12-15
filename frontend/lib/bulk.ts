@@ -1,9 +1,31 @@
 import type { Application, Field } from "./types";
 
+export const BATCH_SIZE_PRESETS = [10, 20, 50, 100] as const;
+
+export function estimateBulkSeconds(count: number, mode: "review" | "automatic"): number {
+  if (count <= 0) return 0;
+  // Measured local Ashby Playwright timings: ~6s/job inspect+map, ~22s/job full inspect+review+submit.
+  return count * (mode === "automatic" ? 22 : 6);
+}
+
+export function formatBulkDuration(seconds: number): string {
+  const s = Math.max(0, Math.round(seconds));
+  if (s === 0) return "0s";
+  if (s < 60) return `~${s}s`;
+  const mins = Math.round(s / 60);
+  if (mins < 60) return `~${mins} min`;
+  const hrs = Math.floor(mins / 60);
+  const rem = mins % 60;
+  return rem ? `~${hrs}h ${rem}m` : `~${hrs}h`;
+}
+
 export function sharedQuestionKey(field: Field): string | null {
   if (field.input_type === "file" || (field.input_type === "checkbox" && field.required)) return null;
-  if (["full_name", "email", "phone", "location", "linkedin_url", "github_url", "portfolio_url"].includes(field.normalized_intent)
+  if (["full_name", "first_name", "last_name", "current_employer", "email", "phone", "location", "linkedin_url", "github_url", "portfolio_url"].includes(field.normalized_intent)
       && ["text", "email", "tel", "url"].includes(field.input_type)) return JSON.stringify(["contact_fact", field.normalized_intent]);
+  if (["sponsorship_required", "work_authorization_status"].includes(field.normalized_intent)) {
+    return JSON.stringify(["canonical_question", field.normalized_intent, field.input_type, field.options]);
+  }
   const label = field.label.toLowerCase().replaceAll("résumé", "resume").replace(/[^a-z0-9 ]/g, " ").trim().replace(/\s+/g, " ");
   return JSON.stringify([label, field.input_type, field.options]);
 }
@@ -40,4 +62,84 @@ export function filledValue(field: Field): string {
   if (Array.isArray(field.value)) return field.value.map(value=>field.options.find(option=>option.value===value)?.label || value).join(", ");
   if (field.input_type === "select") return field.options.find(option => option.value === field.value)?.label || String(field.value);
   return String(field.value);
+}
+
+const PERSONAL_INTENTS = new Set([
+  "full_name", "first_name", "last_name", "email", "phone", "location",
+  "linkedin_url", "github_url", "portfolio_url", "current_employer",
+  "resume", "summary", "certifications", "achievements",
+]);
+
+const PERSONAL_LABEL_RE = /\b(name|email|phone|telephone|address|street|zip|postal|city|state|country|linkedin|github|portfolio|website|url|salary|compensation|pay|ctc|employer|company name|job title|school|university|college|gpa|date of birth|dob|ssn|pronoun|gender|race|ethnicity|veteran|disability)\b/i;
+const EXCEPTION_TOPIC_RE = /relocat|onsite|on-site|in-person|in office|from the office|commute|hybrid|work mode|based in|sponsorship|visa|work permit|authorized to work|work authorization|legally eligible|eligible to work|right to work|how did you hear|where did you hear|hear about/i;
+
+function toOptions(values: string[]): { value: string; label: string }[] {
+  return values.map(value => ({ value, label: value }));
+}
+
+export function quickAnswerOptions(field: Field): { value: string; label: string }[] | null {
+  if (field.input_type !== "text") return null;
+  if (PERSONAL_INTENTS.has(field.normalized_intent)) return null;
+  const label = field.label.trim();
+  if (PERSONAL_LABEL_RE.test(label) && !EXCEPTION_TOPIC_RE.test(label)) return null;
+
+  if (/relocat|onsite|on-site|in-person|in office|from the office|commute|hybrid|work mode|based in/i.test(label)) {
+    return toOptions([
+      "Yes, based in this location and able to work onsite",
+      "Yes, willing to relocate",
+      "Open to hybrid or onsite",
+      "Remote only",
+      "No",
+    ]);
+  }
+  if (field.normalized_intent === "sponsorship_required" || /sponsorship|visa|work permit/i.test(label)) {
+    return toOptions([
+      "No, I do not require visa sponsorship",
+      "Yes, I require visa sponsorship now or in the future",
+    ]);
+  }
+  if (field.normalized_intent === "work_authorization_status" || /authorized to work|work authorization|legally eligible|eligible to work|right to work/i.test(label)) {
+    return toOptions([
+      "Yes, authorized to work without sponsorship",
+      "Yes, authorized to work with sponsorship",
+      "No",
+    ]);
+  }
+  if (/notice period|start date|earliest start|when can you start|available to start|availability|able to join/i.test(label)) {
+    return toOptions([
+      "Immediately",
+      "Within 2 weeks",
+      "Within 30 days",
+      "Within 60 days",
+      "Flexible",
+    ]);
+  }
+  if (/how did you hear|where did you hear|hear about|referred by|referral|source/i.test(label)) {
+    return toOptions([
+      "Company career page",
+      "LinkedIn",
+      "Job board",
+      "Referral",
+    ]);
+  }
+  if (/years of|how many years|experience level|total experience/i.test(label)) {
+    return toOptions([
+      "Less than 1 year",
+      "1–2 years",
+      "2–4 years",
+      "5+ years",
+    ]);
+  }
+  if (/highest level of education|degree|qualification|education level/i.test(label)) {
+    return toOptions([
+      "Bachelor's degree",
+      "Master's degree",
+      "Currently pursuing Bachelor's degree",
+      "PhD / Doctorate",
+    ]);
+  }
+  if (/^(are you|do you|will you|have you|can you|would you|is your)\b/i.test(label) || label.endsWith("?")) {
+    return toOptions(["Yes", "No", "Not applicable"]);
+  }
+  return null;
 }

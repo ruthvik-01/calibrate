@@ -16,7 +16,7 @@ from support import auth_headers, job_row, write_jobs_csv
 async def test_home_match_listing_loads_only_requested_page(client, session, tmp_path):
     from sqlalchemy import event
     headers, _ = await seed(client, session, tmp_path)
-    assert (await client.post('/api/v1/matches', headers=headers, json={'method': 'keyword'})).status_code == 200
+    assert (await client.post('/api/v1/matches', headers=headers, json={'method': 'sbert'})).status_code == 200
     statements = []
     def capture(connection, cursor, statement, parameters, context, many):
         if 'job_matches.explanation_payload' in statement.lower():
@@ -24,7 +24,7 @@ async def test_home_match_listing_loads_only_requested_page(client, session, tmp
     engine = session.bind.sync_engine
     event.listen(engine, 'before_cursor_execute', capture)
     try:
-        response = await client.get('/api/v1/matches?method=keyword&limit=1&offset=1', headers=headers)
+        response = await client.get('/api/v1/matches?method=sbert&limit=1&offset=1', headers=headers)
     finally:
         event.remove(engine, 'before_cursor_execute', capture)
     assert response.status_code == 200, response.text
@@ -44,7 +44,7 @@ async def seed(client, session, tmp_path):
     return headers, path
 
 
-@pytest.mark.parametrize("method", ["keyword", "tfidf"])
+@pytest.mark.parametrize("method", ["sbert"])
 async def test_rankings_are_grounded_repeatable_and_labeled(client, session, tmp_path, method):
     headers, _ = await seed(client, session, tmp_path)
     first = await client.post("/api/v1/matches", headers=headers, json={"method": method})
@@ -78,10 +78,17 @@ async def test_profile_and_inventory_changes_invalidate_results(client, session,
     assert (await client.post("/api/v1/matches", headers=headers, json={})).json()["data"]["total"] == 3
 
 
+async def test_non_sbert_methods_are_rejected(client, session, tmp_path):
+    headers, _ = await seed(client, session, tmp_path)
+    for bad_method in ("keyword", "tfidf"):
+        assert (await client.post("/api/v1/matches", headers=headers, json={"method": bad_method})).status_code == 422
+        assert (await client.get(f"/api/v1/matches?method={bad_method}", headers=headers)).status_code == 422
+
+
 async def test_job_refresh_api_invalidates_and_regenerates_matches(client, session, tmp_path, monkeypatch):
     headers, path = await seed(client, session, tmp_path)
     monkeypatch.setattr(get_settings(), "job_dataset_path", str(path))
-    initial = await client.post("/api/v1/matches", headers=headers, json={"method": "keyword"})
+    initial = await client.post("/api/v1/matches", headers=headers, json={"method": "sbert"})
     assert initial.status_code == 200 and initial.json()["data"]["total"] == 2
     write_jobs_csv(path, [job_row(ats_id="new-via-api", title="New Python Role")])
     refresh = await client.post("/api/v1/jobs/refresh", headers={**headers, "Idempotency-Key": "refresh-1"})
@@ -89,9 +96,9 @@ async def test_job_refresh_api_invalidates_and_regenerates_matches(client, sessi
     # The worker daemon performs the actual ingestion; run it inline here.
     summary = await ingest_dataset(session)
     assert summary.inserted == 1
-    stale = (await client.get("/api/v1/matches?method=keyword", headers=headers)).json()["data"]
+    stale = (await client.get("/api/v1/matches?method=sbert", headers=headers)).json()["data"]
     assert stale["stale"] and not stale["matches"]
-    regenerated = await client.post("/api/v1/matches", headers=headers, json={"method": "keyword"})
+    regenerated = await client.post("/api/v1/matches", headers=headers, json={"method": "sbert"})
     assert regenerated.status_code == 200
     assert regenerated.json()["data"]["total"] == 3
     assert any(row["job"]["external_id"] == "ashby:new-via-api" for row in regenerated.json()["data"]["matches"])

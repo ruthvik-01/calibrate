@@ -40,10 +40,10 @@ class Profile(Base):
     sponsorship_required: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
 
     # Candidate preferences (TURIO-012)
-    preferred_locations: list[str] | None = mapped_column(JsonB, nullable=True)
-    preferred_skills: list[str] | None = mapped_column(JsonB, nullable=True)
-    remote_only: bool = mapped_column(Boolean, nullable=False, default=False)
-    work_mode: str = mapped_column(String(32), nullable=False, default="onsite")
+    preferred_locations: Mapped[list[str] | None] = mapped_column(JsonB, nullable=True)
+    preferred_skills: Mapped[list[str] | None] = mapped_column(JsonB, nullable=True)
+    remote_only: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    work_mode: Mapped[str] = mapped_column(String(32), nullable=False, default="onsite")
 
     # Scalar fields the user explicitly set via PATCH /profiles/me. Resume
     # re-ingestion must not overwrite these.

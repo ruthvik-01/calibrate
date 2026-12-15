@@ -54,12 +54,12 @@ async def test_expiry_filters_pages_details_matching_and_application_creation(cl
     assert (await client.post("/api/v1/applications", headers={**headers, "Idempotency-Key": "expired"},
                               json={"job_id": str(expired.id)})).status_code == 409
     await client.patch("/api/v1/profiles/me", headers=headers, json={"skills": ["Python"]})
-    generated = await client.post("/api/v1/matches", headers=headers, json={"method": "keyword"})
+    generated = await client.post("/api/v1/matches", headers=headers, json={"method": "sbert"})
     assert generated.status_code == 200, generated.text
     fingerprint = await jobs.inventory_fingerprint(session)
     open_job = next(j for j in matching if j.external_id == "ashby:open")
     await jobs.update_one(session, open_job.id, {"application_deadline": now - timedelta(seconds=1)})
     await session.commit()
     assert await jobs.inventory_fingerprint(session) != fingerprint
-    cached = (await client.get("/api/v1/matches?method=keyword", headers=headers)).json()["data"]
+    cached = (await client.get("/api/v1/matches?method=sbert", headers=headers)).json()["data"]
     assert cached["stale"] and not cached["matches"]

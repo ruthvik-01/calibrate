@@ -1,18 +1,173 @@
-"""Ashby API adapter for job ingestion."""
+"""Ashby Posting API adapter for live, hosted Ashby job ingestion."""
+
+from __future__ import annotations
+
+import asyncio
+import csv
+import html
+import re
+from pathlib import Path
+from typing import Any
+from urllib.parse import urlparse
 
 import httpx
-from typing import Any
+
 from app.adapters.job_sources.base import JobSourceAdapter
+
+_ASHBY_HOST = "jobs.ashbyhq.com"
+_TAG_RE = re.compile(r"<[^>]+>")
+_SPACE_RE = re.compile(r"\s+")
+
+
+def _strip_html(raw: str | None) -> str:
+    if not raw:
+        return ""
+    text = _TAG_RE.sub(" ", html.unescape(raw))
+    return _SPACE_RE.sub(" ", text).strip()
+
+
+def load_ashby_orgs(path: str | Path) -> list[tuple[str, str]]:
+    """Load unique (encoded_org_slug, company_name) pairs from the Stapply CSV."""
+    csv_path = Path(path)
+    if not csv_path.is_file():
+        return []
+    orgs: list[tuple[str, str]] = []
+    seen: set[str] = set()
+    with csv_path.open("r", encoding="utf-8", newline="") as handle:
+        for row in csv.DictReader(handle):
+            url = (row.get("url") or "").strip()
+            slug = urlparse(url).path.strip("/") if url else (row.get("slug") or "").strip()
+            if not slug:
+                continue
+            key = slug.casefold()
+            if key in seen:
+                continue
+            seen.add(key)
+            name = (row.get("name") or "").strip() or slug.replace("-", " ").title()
+            orgs.append((slug, name))
+    return orgs
 
 
 class AshbyAPIAdapter(JobSourceAdapter):
-    """Ashby Posting API adapter."""
+    """Fetch currently open, hosted Ashby jobs via Ashby's public Posting API."""
 
-    name = "ashby_api"
-    source_type = "ats_api"
+    name = "stapply"
+    source_type = "dataset"
     base_url = "https://api.ashbyhq.com/posting-api"
 
+    def __init__(
+        self,
+        orgs: list[tuple[str, str]] | None = None,
+        *,
+        companies_path: str | Path = "data/stapply-ashby-companies-2026-09-15.csv",
+        concurrency: int = 60,
+        timeout: float = 12.0,
+    ) -> None:
+        self.orgs = orgs if orgs is not None else load_ashby_orgs(companies_path)
+        self.concurrency = max(1, int(concurrency))
+        self.timeout = timeout
+        self.last_stats: dict[str, int] = {
+            "orgs_total": len(self.orgs),
+            "orgs_ok": 0,
+            "orgs_404": 0,
+            "orgs_error": 0,
+            "jobs_fetched": 0,
+        }
+
+    def _to_record(self, company: str, job: dict[str, Any]) -> dict[str, Any] | None:
+        if job.get("isListed") is False:
+            return None
+        job_id = str(job.get("id") or "").strip()
+        title = (job.get("title") or "").strip()
+        apply_url = (job.get("applyUrl") or "").strip()
+        job_url = (job.get("jobUrl") or "").strip()
+        if not job_id or not title or not job_url:
+            return None
+        # Only collect postings whose apply URL is hosted on jobs.ashbyhq.com (auto-submittable).
+        parsed_apply = urlparse(apply_url)
+        if parsed_apply.scheme != "https" or parsed_apply.hostname != _ASHBY_HOST:
+            return None
+        comp = job.get("compensation") or {}
+        salary_summary = comp.get("compensationTierSummary") or comp.get("scrapeableCompensationSalarySummary")
+        description = (job.get("descriptionPlain") or "").strip() or _strip_html(job.get("descriptionHtml"))
+        return {
+            "ats_type": "ashby",
+            "ats_id": job_id,
+            "title": title,
+            "company": company,
+            "location": (job.get("location") or "").strip() or None,
+            "url": job_url,
+            "apply_url": apply_url,
+            "posted_at": job.get("publishedAt"),
+            "is_remote": job.get("isRemote"),
+            "employment_type": job.get("employmentType"),
+            "department": job.get("department"),
+            "team": job.get("team"),
+            "salary_summary": salary_summary,
+            "description": description or f"{title} at {company}",
+            "raw": job,
+        }
+
+    async def fetch_board(self, client: httpx.AsyncClient, slug: str, company: str) -> tuple[str, list[dict[str, Any]]]:
+        url = f"{self.base_url}/job-board/{slug}"
+        try:
+            resp = await client.get(url, params={"includeCompensation": "true"})
+        except httpx.HTTPError:
+            return ("error", [])
+        if resp.status_code == 404:
+            return ("404", [])
+        if resp.status_code != 200:
+            return ("error", [])
+        try:
+            payload = resp.json()
+        except ValueError:
+            return ("error", [])
+        records = [
+            rec
+            for item in (payload.get("jobs") or [])
+            if isinstance(item, dict) and (rec := self._to_record(company, item)) is not None
+        ]
+        return ("ok", records)
+
     async def fetch(self) -> list[dict[str, Any]]:
-        """Fetch jobs from Ashby API."""
-        # Placeholder implementation
-        return []
+        stats = {
+            "orgs_total": len(self.orgs),
+            "orgs_ok": 0,
+            "orgs_404": 0,
+            "orgs_error": 0,
+            "jobs_fetched": 0,
+        }
+        if not self.orgs:
+            self.last_stats = stats
+            return []
+
+        sem = asyncio.Semaphore(self.concurrency)
+        async with httpx.AsyncClient(
+            timeout=self.timeout,
+            follow_redirects=True,
+            limits=httpx.Limits(max_connections=self.concurrency + 20, max_keepalive_connections=min(40, self.concurrency)),
+            headers={"User-Agent": "Turio-AshbySync/1.0"},
+        ) as client:
+            async def run_one(slug: str, company: str) -> tuple[str, list[dict[str, Any]]]:
+                async with sem:
+                    return await self.fetch_board(client, slug, company)
+
+            results = await asyncio.gather(*(run_one(slug, company) for slug, company in self.orgs))
+
+        merged: list[dict[str, Any]] = []
+        seen_ids: set[str] = set()
+        for status, recs in results:
+            if status == "ok":
+                stats["orgs_ok"] += 1
+            elif status == "404":
+                stats["orgs_404"] += 1
+            else:
+                stats["orgs_error"] += 1
+            for rec in recs:
+                key = rec["ats_id"]
+                if key not in seen_ids:
+                    seen_ids.add(key)
+                    merged.append(rec)
+        stats["jobs_fetched"] = len(merged)
+        self.last_stats = stats
+        return merged

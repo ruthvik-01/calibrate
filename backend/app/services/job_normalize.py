@@ -19,7 +19,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Mapping
 
-from app.services.skills import extract_skills
+from app.services.skills import extract_skills, normalize_skill
 from app.services.job_metadata import deadline, logo_url, source_metadata
 
 # The CSV header, in order. Anything not in here is left in raw_payload.
@@ -142,6 +142,26 @@ def normalize_row(row: Mapping[str, Any]) -> NormalizedJob | None:
 
     description = clean(row.get("description"))
     required_skills = extract_skills(f"{title}\n{description or ''}")
+    extra_skills = row.get("skills")
+    if isinstance(extra_skills, list):
+        seen_skills = set(required_skills)
+        for raw_skill in extra_skills:
+            if isinstance(raw_skill, str):
+                normalized = normalize_skill(raw_skill)
+                if normalized and normalized not in seen_skills:
+                    seen_skills.add(normalized)
+                    required_skills.append(normalized)
+
+    raw_exp = row.get("experience_requirement")
+    experience_requirement: dict[str, Any] | None = None
+    if isinstance(raw_exp, dict):
+        sanitized_exp = {
+            k: raw_exp[k]
+            for k in ("min_years", "max_years")
+            if isinstance(raw_exp.get(k), (int, float)) and not isinstance(raw_exp.get(k), bool)
+        }
+        if sanitized_exp:
+            experience_requirement = sanitized_exp
 
     raw_payload = {}
     for field in row:
@@ -171,7 +191,7 @@ def normalize_row(row: Mapping[str, Any]) -> NormalizedJob | None:
         required_education=None,
         # Likewise: the CSV has no structured years field. The schema document
         # notes that prose like "3+ years" stays null even in the source model.
-        experience_requirement=None,
+        experience_requirement=experience_requirement,
         raw_payload=raw_payload,
         content_hash="",
         application_deadline=deadline(metadata.get("application_deadline") or metadata.get("validThrough")),

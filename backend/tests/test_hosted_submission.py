@@ -190,6 +190,46 @@ def test_normal_posting_submit_can_omit_undefined_optional_variables():
     assert FinalPermit("https://jobs.ashbyhq.com/fixture/job/application", forms).allow(request)
 
 
+def test_final_permit_aborts_unrelated_post_without_poisoning_submit():
+    import json
+    from types import SimpleNamespace
+    from app.adapters.hosted_submission import FinalPermit, QUERIES
+
+    forms = [{"id": "render", "sourceFormDefinitionId": "definition", "formControls": [{"identifier": "submit"}]}]
+    permit = FinalPermit("https://jobs.ashbyhq.com/fixture/job/application", forms)
+    noise = SimpleNamespace(method="POST", url="https://jobs.ashbyhq.com/api/non-user-graphql?op=ApiAutocompleteGeoLocation",
+                            headers={"content-type": "application/json"}, post_data_buffer=b'{"operationName":"ApiAutocompleteGeoLocation"}')
+    assert not permit.allow(noise)
+    assert not permit.rejected and not permit.consumed
+    body = {"operationName": "ApiSubmitSingleApplicationFormAction", "query": QUERIES["ApiSubmitSingleApplicationFormAction"],
+            "variables": {"organizationHostedJobsPageName": "fixture", "jobPostingId": "job", "formRenderIdentifier": "render",
+                          "formDefinitionIdentifier": "definition", "actionIdentifier": "submit", "recaptchaToken": "site-token"}}
+    submit_req = SimpleNamespace(method="POST", url="https://jobs.ashbyhq.com/api/non-user-graphql?op=ApiSubmitSingleApplicationFormAction",
+                                 headers={"content-type": "application/json"}, post_data_buffer=json.dumps(body).encode())
+    assert permit.allow(submit_req)
+    assert permit.consumed and not permit.rejected
+
+
+def test_final_permit_updates_rotated_action_identifier_from_current_forms():
+    import json
+    from types import SimpleNamespace
+    from app.adapters.hosted_submission import FinalPermit, QUERIES
+
+    original = [{"id": "render", "sourceFormDefinitionId": "definition", "formControls": [{"identifier": "nonce-1"}]}]
+    current = [{"id": "render", "sourceFormDefinitionId": "definition", "formControls": [{"identifier": "nonce-2"}]}]
+    permit = FinalPermit("https://jobs.ashbyhq.com/fixture/job/application", original, current_forms=current)
+    body = {"operationName": "ApiSubmitSingleApplicationFormAction", "query": QUERIES["ApiSubmitSingleApplicationFormAction"],
+            "variables": {"organizationHostedJobsPageName": "fixture", "jobPostingId": "job", "formRenderIdentifier": "render",
+                          "formDefinitionIdentifier": "definition", "actionIdentifier": "nonce-1", "recaptchaToken": "site-token"}}
+    submit_req = SimpleNamespace(method="POST", url="https://jobs.ashbyhq.com/api/non-user-graphql?op=ApiSubmitSingleApplicationFormAction",
+                                 headers={"content-type": "application/json"}, post_data_buffer=json.dumps(body).encode())
+    assert permit.allow(submit_req)
+    assert permit.post_data_override is not None
+    patched = json.loads(permit.post_data_override)
+    assert patched["variables"]["actionIdentifier"] == "nonce-2"
+    assert patched["variables"]["recaptchaToken"] == "site-token"
+
+
 def test_final_state_audit_rejects_later_answer_changes_and_unapproved_defaults():
     from app.adapters.hosted_submission import audit_forms
 
@@ -259,6 +299,20 @@ async def test_hosted_required_multiselect_accepts_only_reviewed_available_choic
         rejected = await client.post(prefix + "/answers", headers={**headers, "Idempotency-Key": f"bad-multi-{index}"},
                                      json={"answers": [{"field_id": field["id"], "value": invalid, "user_confirmed": True}]})
         assert rejected.status_code == 422
+
+
+def test_final_state_audit_allows_rotated_action_nonce_but_rejects_control_title_change():
+    from app.adapters.hosted_submission import audit_forms
+
+    original = [{"id": "render", "formControls": [{"identifier": "nonce-1", "title": "Submit"}],
+                 "sections": [{"fieldEntries": [{"field": {"path": "name", "type": "String"}, "fieldValue": {"value": None}}]}]}]
+    current = copy.deepcopy(original)
+    current[0]["formControls"][0]["identifier"] = "nonce-2"
+    current[0]["sections"][0]["fieldEntries"][0]["fieldValue"]["value"] = "Reviewed"
+    audit_forms(original, current, {"name": {"value": "Reviewed"}})
+    current[0]["formControls"][0]["title"] = "Different action"
+    with pytest.raises(AppError):
+        audit_forms(original, current, {"name": {"value": "Reviewed"}})
 
 
 def test_upload_destination_is_restricted_to_verified_s3_urls():

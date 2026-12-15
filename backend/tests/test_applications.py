@@ -179,7 +179,7 @@ async def test_phase5_reuses_one_resume_and_reviewed_profile_across_jobs(
     monkeypatch.setattr("test_applications.FORM", schema)
     other = write_jobs_csv(tmp_path / "second-job.csv", [job_row(ats_id="phase5-second-job")])
     await ingest_dataset(session, path=str(other))
-    matches = await client.post("/api/v1/matches", headers=headers, json={"method": "keyword"})
+    matches = await client.post("/api/v1/matches", headers=headers, json={"method": "sbert"})
     assert matches.status_code == 200, matches.text
     matched_jobs = {m["job"]["id"]: m["job"] for m in matches.json()["data"]["matches"]}
     assert app["job"]["id"] in matched_jobs
@@ -468,3 +468,22 @@ async def test_ai_draft_is_opt_in_and_falls_back_to_the_template(client, flow, m
     response = await client.post(path, headers=headers, json={"ai_draft": True})
     field = next(f for f in response.json()["data"]["fields"] if f["id"] == narrative["id"])
     assert field["value"] == "My profile lists skills in Python."
+
+
+async def test_agent_status_returns_non_pii_live_stage_and_enforces_ownership(client, flow):
+    from app.services.agent_telemetry import clear_stage, set_stage
+
+    headers, app, _ = flow
+    other = await auth_headers(client, "other-agent-status@example.com")
+    assert (await client.get(f"/api/v1/applications/{app['id']}/agent-status", headers=other)).status_code == 404
+
+    set_stage(app["id"], "opening_site", "Opening jobs.ashbyhq.com application page…", host="jobs.ashbyhq.com")
+    try:
+        res = await client.get(f"/api/v1/applications/{app['id']}/agent-status", headers=headers)
+        assert res.status_code == 200
+        body = res.json()["data"]
+        assert body["application_id"] == app["id"]
+        assert body["live"]["stage"] == "opening_site"
+        assert body["live"]["host"] == "jobs.ashbyhq.com"
+    finally:
+        clear_stage(app["id"])

@@ -1,11 +1,22 @@
 "use client";
 import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from "react";
-import { api, ApiError, requestKey, saveApplicationAnswers } from "@/lib/api";
+import { api, ApiError, requestKey } from "@/lib/api";
 import { approvalFingerprint, automaticBlocker, batchApprovalFresh } from "@/lib/bulk";
 import type { Application, Job, Profile } from "@/lib/types";
 
-export type BulkResult = { job: Job; application?: Application; error?: string; stage?: "prepare" | "review" | "submit" };
-export type BulkProgress = { done: number; total: number; label: string };
+export type AgentLiveStatus = { stage: string; message: string; host?: string | null };
+export type BulkResult = {
+  job: Job;
+  application?: Application;
+  error?: string;
+  stage?: "prepare" | "review" | "submit";
+  queued?: boolean;
+  active?: boolean;
+  liveStatus?: AgentLiveStatus;
+  startedAt?: number;
+  finishedAt?: number;
+};
+export type BulkProgress = { done: number; total: number; label: string; startedAt: number };
 
 type Context = {
   running: boolean;
@@ -47,13 +58,36 @@ export function BulkRunProvider({ children }: { children: ReactNode }) {
     resultsRef.current = next;
     setResults(next);
   }, []);
+
+  const setLiveForJob = useCallback((jobId: string, liveStatus: AgentLiveStatus) => {
+    const prev = resultsRef.current[jobId];
+    if (!prev) return;
+    if (prev.liveStatus?.stage === liveStatus.stage && prev.liveStatus?.message === liveStatus.message) return;
+    write({ ...resultsRef.current, [jobId]: { ...prev, liveStatus } });
+  }, [write]);
+
+  const startAgentPoller = useCallback((jobId: string, applicationId: string) => {
+    let active = true;
+    const poll = async () => {
+      if (!active) return;
+      try {
+        const res = await api<{ application_id: string; status: string; live: AgentLiveStatus | null }>(
+          `/applications/${applicationId}/agent-status`,
+        );
+        if (active && res.live) setLiveForJob(jobId, res.live);
+      } catch { /* Non-fatal telemetry poll. */ }
+    };
+    void poll();
+    const timer = window.setInterval(() => { void poll(); }, 700);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [setLiveForJob]);
+
   const setHeldForReview = useCallback((update: (previous: Record<string, boolean>) => Record<string, boolean>) => {
     const next = update(heldRef.current);
     heldRef.current = next;
     setHeldForReviewState(next);
   }, []);
   const mergeResults = useCallback((applications: Application[]) => {
-    // Keyed by job id so a run started on either page resolves to the same entry.
     write({ ...resultsRef.current,
       ...Object.fromEntries(applications.map(application => [application.job.id,
         { job: application.job, application, stage: "prepare" as const }])) });
@@ -72,12 +106,15 @@ export function BulkRunProvider({ children }: { children: ReactNode }) {
   }, [write]);
 
   async function submitPrepared(prepared: Record<string, BulkResult>, approvedAt: number) {
-    // The prepared set is the queue; selection is page-local and must not gate a run
-    // that may have started on a different route.
     const queue = Object.values(prepared).filter(result => result.application && !result.error && !heldRef.current[result.job.id] && automaticBlocker(result.application) === null)
       .map(result => ({ ...result, fingerprint: approvalFingerprint(result.application!) }));
     const next = { ...prepared };
+    for (const item of queue) {
+      next[item.job.id] = { ...next[item.job.id], queued: true, active: false, liveStatus: { stage: "queued", message: "Queued for browser submission…" } };
+    }
+    write({ ...next });
     let approvalExpired = false;
+    const runStarted = Date.now();
     setRunning(true); setError(""); stopRef.current = false;
     try {
       for (const [index, result] of queue.entries()) {
@@ -85,8 +122,12 @@ export function BulkRunProvider({ children }: { children: ReactNode }) {
         if (!batchApprovalFresh(approvedAt)) { approvalExpired = true; break; }
         let application = result.application!;
         let stage: "review" | "submit" = "review";
-        setProgress({ done: index + 1, total: queue.length, label: `${result.job.company} — ${result.job.title}` });
+        const startedAt = Date.now();
+        setProgress({ done: index + 1, total: queue.length, label: `${result.job.company} — ${result.job.title}`, startedAt: runStarted });
         setNotice(`Submitting ${index + 1} of ${queue.length}: ${result.job.company} — ${result.job.title}.`);
+        next[result.job.id] = { ...next[result.job.id], queued: false, active: true, startedAt, stage: "review", liveStatus: { stage: "verifying_form", message: "Verifying employer form snapshot…" } };
+        write({ ...next });
+        const stopPoll = startAgentPoller(result.job.id, application.id);
         try {
           application = await api<Application>(`/applications/${application.id}`);
           const blocker = automaticBlocker(application);
@@ -99,8 +140,13 @@ export function BulkRunProvider({ children }: { children: ReactNode }) {
           const key = `${application.id}:${token}`;
           submitKeys.current[key] ||= requestKey();
           stage = "submit";
+          next[result.job.id] = { ...next[result.job.id], application, stage: "submit", liveStatus: { stage: "authorizing", message: "Verifying approval & opening Chrome…" } };
+          write({ ...next });
           application = await api<Application>(`/applications/${application.id}/approve-submit`, { method: "POST", headers: submitKeys.current[key], body: JSON.stringify({ approved: true, review_token: token }) });
-          next[result.job.id] = { job: result.job, application, stage };
+          const finalMsg = application.status === "submitted"
+            ? "Submitted — employer confirmed receipt."
+            : String(application.events.at(-1)?.event_data.message || `Finished with status: ${application.status.replaceAll("_", " ")}`);
+          next[result.job.id] = { job: result.job, application, stage, active: false, queued: false, startedAt, finishedAt: Date.now(), liveStatus: { stage: application.status, message: finalMsg } };
         } catch (caught) {
           if (caught instanceof ApiError && caught.code === "JOB_UNAVAILABLE") {
             delete next[result.job.id];
@@ -109,9 +155,13 @@ export function BulkRunProvider({ children }: { children: ReactNode }) {
             if (stage === "submit") {
               try { application = await api<Application>(`/applications/${application.id}`); } catch { /* Check manually; never replay a submission. */ }
             }
-            next[result.job.id] = { job: result.job, application, stage,
-              error: application.status === "submitted" ? undefined : `${(caught as Error).message}${stage === "submit" ? " Check status in the application; no automatic retry." : ""}` };
+            const errMsg = application.status === "submitted" ? undefined : `${(caught as Error).message}${stage === "submit" ? " Check status in the application; no automatic retry." : ""}`;
+            next[result.job.id] = { job: result.job, application, stage, active: false, queued: false, startedAt, finishedAt: Date.now(),
+              error: errMsg,
+              liveStatus: { stage: application.status === "submitted" ? "submitted" : "failed", message: errMsg || "Submitted — employer confirmed receipt." } };
           }
+        } finally {
+          stopPoll();
         }
         write({ ...next });
       }
@@ -124,28 +174,55 @@ export function BulkRunProvider({ children }: { children: ReactNode }) {
     const approvedAt = Date.now();
     setRunning(true); setError(""); stopRef.current = false;
     const next = { ...resultsRef.current };
+    for (const job of jobs) {
+      next[job.id] = {
+        ...next[job.id],
+        job,
+        stage: "prepare",
+        queued: true,
+        active: false,
+        error: undefined,
+        liveStatus: { stage: "queued", message: "Queued for browser inspection…" },
+      };
+    }
+    write({ ...next });
     try {
       const profileVersion = options.automatic ? (await api<Profile>("/profiles/me")).version : null;
       for (const [index, job] of jobs.entries()) {
         if (stopRef.current) break;
-        setProgress({ done: index + 1, total: jobs.length, label: `${job.company} — ${job.title}` });
+        const startedAt = Date.now();
+        setProgress({ done: index + 1, total: jobs.length, label: `${job.company} — ${job.title}`, startedAt: approvedAt });
         setNotice(`Preparing ${index + 1} of ${jobs.length}: ${job.company} — ${job.title}.`);
+        next[job.id] = { ...next[job.id], queued: false, active: true, startedAt, liveStatus: { stage: "creating", message: "Creating application record…" } };
+        write({ ...next });
         let application = next[job.id]?.application;
+        let stopPoll: (() => void) | null = null;
         try {
           keys.current[job.id] ||= requestKey();
           application ||= await api<Application>("/applications", { method: "POST", headers: keys.current[job.id], body: JSON.stringify({ job_id: job.id, reuse_existing: true }) });
+          stopPoll = startAgentPoller(job.id, application.id);
           application = await api<Application>(`/applications/${application.id}`);
           if (["created", "automation_failed"].includes(application.status) || ((application.manual_submission_required || (options.automatic && application.profile_version !== profileVersion)) && ["needs_input", "ready_for_review"].includes(application.status))) {
+            setLiveForJob(job.id, { stage: "checking_capability", message: "Checking ATS & browser availability…" });
             const capability = await api<{ available: boolean; reason: string | null }>(`/applications/${application.id}/capability`);
             if (!capability.available) throw new Error(capability.reason || "Agent preparation is unavailable for this job.");
+            setLiveForJob(job.id, { stage: "launching_browser", message: "Opening headless Chrome browser…" });
             application = await api<Application>(`/applications/${application.id}/start`, { method: "POST", body: JSON.stringify({ ai_assist: options.aiConsent }) });
           }
-          next[job.id] = { job, application, stage: "prepare" };
+          const doneMsg = application.status === "ready_for_review"
+            ? "Ready — all required fields mapped & confirmed."
+            : application.status === "needs_input"
+              ? `Needs input — ${application.missing_fields.length} required field(s) missing.`
+              : `Prepared (${application.status.replaceAll("_", " ")}).`;
+          next[job.id] = { job, application, stage: "prepare", queued: false, active: false, startedAt, finishedAt: Date.now(), liveStatus: { stage: application.status, message: doneMsg } };
         } catch (caught) {
-          next[job.id] = { job, application, stage: "prepare", error: (caught as Error).message };
+          const msg = (caught as Error).message;
+          next[job.id] = { job, application, stage: "prepare", queued: false, active: false, startedAt, finishedAt: Date.now(), error: msg, liveStatus: { stage: "failed", message: msg } };
           if (caught instanceof ApiError && (caught.code === "JOB_UNAVAILABLE" || (caught.code === "CONFLICT" && caught.message === "The application deadline has passed."))) {
             setUnavailable(values => ({ ...values, [job.id]: true }));
           }
+        } finally {
+          stopPoll?.();
         }
         write({ ...next });
       }
@@ -155,7 +232,7 @@ export function BulkRunProvider({ children }: { children: ReactNode }) {
       setError((caught as Error).message);
       setNotice("Application run stopped. Prepared applications remain saved; check their status before starting again.");
     } finally { setRunning(false); setProgress(null); }
-  }, [write]);
+  }, [write, startAgentPoller, setLiveForJob]);
 
   const submitReady = useCallback(async () => {
     await submitPrepared(resultsRef.current, Date.now());

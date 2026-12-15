@@ -1,7 +1,7 @@
 "use client";
 import { TransitionLink as Link } from "./route-motion";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { api } from "@/lib/api";
 import type { Job, Match } from "@/lib/types";
 import { useSession } from "./session";
@@ -39,11 +39,10 @@ function RunIndicator() {
   </Link>;
 }
 
-const NAV_ITEMS: Array<[string, string, ReactNode]> = [  ["/home", "Home", <svg key="home" aria-hidden="true" className="nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5.5v-6h-5v6H4a1 1 0 0 1-1-1v-9.5Z" /></svg>],
+const NAV_ITEMS: Array<[string, string, ReactNode]> = [
+  ["/home", "Home", <svg key="home" aria-hidden="true" className="nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5.5v-6h-5v6H4a1 1 0 0 1-1-1v-9.5Z" /></svg>],
   ["/jobs", "Jobs", <svg key="jobs" aria-hidden="true" className="nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="7" width="18" height="13" rx="2.5" /><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" /></svg>],
   ["/applications", "Applications", <svg key="applications" aria-hidden="true" className="nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2" /><rect x="9" y="3" width="6" height="4" rx="1.5" /><path d="m9 14 2 2 4-4" /></svg>],
-  ["/interviews", "Interviews", <svg key="interviews" aria-hidden="true" className="nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="17" rx="2.5" /><path d="M8 2v4M16 2v4M3 10h18" /></svg>],
-
   ["/profile", "Profile", <svg key="profile" aria-hidden="true" className="nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="8" r="4" /><path d="M5 20a7 7 0 0 1 14 0" /></svg>],
 ];
 
@@ -53,8 +52,6 @@ export function Header() {
   const { user, clearForLogout } = useSession();
   const [error, setError] = useState("");
   const [navOpen, setNavOpen] = useState(false);
-  const navLinksRef = useRef<HTMLDivElement>(null);
-  const [indicator, setIndicator] = useState<{ left: number; width: number; opacity: number }>({ left: 0, width: 0, opacity: 0 });
 
   useEffect(() => { setNavOpen(false); }, [path]);
   useEffect(() => {
@@ -63,43 +60,6 @@ export function Header() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [navOpen]);
-
-  useEffect(() => {
-    const update = () => {
-      const el = navLinksRef.current;
-      if (!el) return;
-      const active = el.querySelector<HTMLAnchorElement>('a[aria-current="page"]');
-      if (active) {
-        setIndicator({
-          left: active.offsetLeft,
-          width: active.offsetWidth,
-          opacity: 1,
-        });
-      } else {
-        setIndicator(prev => ({ ...prev, opacity: 0 }));
-      }
-    };
-    update();
-    const frame = requestAnimationFrame(update);
-    return () => cancelAnimationFrame(frame);
-  }, [path, user]);
-
-  useEffect(() => {
-    const update = () => {
-      const el = navLinksRef.current;
-      if (!el) return;
-      const active = el.querySelector<HTMLAnchorElement>('a[aria-current="page"]');
-      if (active) {
-        setIndicator({
-          left: active.offsetLeft,
-          width: active.offsetWidth,
-          opacity: 1,
-        });
-      }
-    };
-    window.addEventListener("resize", update);
-    return () => window.removeEventListener("resize", update);
-  }, []);
 
   async function logout() {
     try { await api("/auth/logout", { method: "POST", body: "{}" }); clearForLogout(); router.push("/"); }
@@ -111,20 +71,16 @@ export function Header() {
     <GlassLayer material="clear" tint={0.18} blur={8} />
     {publicPage && <ThemeToggle />}
     <Link href={user ? "/home" : "/"} className="brand" aria-label="Turio home">Turio</Link>
-    {user && !publicPage && <nav aria-label="Main navigation">
-      <div id="turio-nav-links" ref={navLinksRef} className="nav-links">
-        <span
-          className="nav-indicator"
-          style={{
-            transform: `translate3d(${indicator.left}px, 0, 0)`,
-            width: `${indicator.width}px`,
-            opacity: indicator.opacity,
-          }}
-          aria-hidden="true"
-        />
-        {NAV_ITEMS.map(([href, text, icon]) =>
-          <Link key={href} href={href} aria-current={path.startsWith(href) ? "page" : undefined}>{icon}<span>{text}</span></Link>)}
-      </div>
+    {user && !publicPage && <nav aria-label="Main navigation" className="nav-links">
+      <GlassTabs<string>
+        aria-label="Main navigation"
+        value={activeItem[0]}
+        onValueChange={(href) => { if (!path.startsWith(href)) router.push(href); }}
+        size="md"
+        className="!bg-transparent !p-0"
+        highlightClassName="bg-white dark:bg-zinc-700 shadow-sm"
+        options={NAV_ITEMS.map(([href, label, icon]) => ({ value: href, label, icon }))}
+      />
     </nav>}
     <div className="header-actions">
       {user && !publicPage && <RunIndicator />}
@@ -208,8 +164,8 @@ export function Status({ value }: { value: string }) { return <span className={`
 export function CompanyLogo({ job }: { job: Job }) {
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
   const url = job.company_logo_url;
-  return <span className="company-icon">{url?.startsWith("https://") && failedUrl !== url
-    ? <img src={url} alt={`${job.company} logo`} referrerPolicy="no-referrer" style={{ width: "100%", height: "100%", objectFit: "contain", borderRadius: "inherit" }} onError={() => setFailedUrl(url)} />
+  return <span className="company-icon" data-glass-skip="">{url?.startsWith("https://") && failedUrl !== url
+    ? <img src={url} alt={`${job.company} logo`} data-glass-skip="" referrerPolicy="no-referrer" style={{ width: "100%", height: "100%", objectFit: "contain", borderRadius: "inherit" }} onError={() => setFailedUrl(url)} />
     : <svg aria-label="Company logo unavailable" role="img" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M5 21V3h14v18M3 21h18M9 21v-4h6v4M8 7h2m4 0h2M8 11h2m4 0h2" /></svg>}</span>;
 }
 export function JobCard({ job, match, selection }: { job: Job; match?: Match; selection?: ReactNode }) {
@@ -217,7 +173,7 @@ export function JobCard({ job, match, selection }: { job: Job; match?: Match; se
     {selection}
     <h3><Link href={`/jobs/${job.id}${match ? `?match=${match.id}` : ""}`}>{job.title}</Link></h3>
     <div className="chips">{job.required_skills.slice(0, 4).map(skill => <Badge key={skill}>{skill}</Badge>)}</div>
-    {match && <p className="small muted">{match.method === "sbert" ? "SBERT + structured signals" : `${match.method === "tfidf" ? "TF-IDF" : "Keyword"} baseline + structured signals`}</p>}
+    {match && <p className="small muted">SBERT + structured signals</p>}
     <div className="job-card-footer"><span className="small muted">{job.ats || "Job posting"}</span><Link className="inline-link" href={`/jobs/${job.id}${match ? `?match=${match.id}` : ""}`}>View opportunity <span aria-hidden>↗</span></Link></div></article>;
 }
 export function Pagination({ offset, total, size = 12, onChange }: { offset: number; total: number; size?: number; onChange: (offset: number) => void }) {

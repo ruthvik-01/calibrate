@@ -16,6 +16,7 @@ from urllib.parse import urlparse
 from app.adapters.native_submission import FileProof, SubmissionPermit
 from app.core.errors import AppError
 from app.ml.scoring import digest
+from app.services.agent_telemetry import set_stage
 
 logger = logging.getLogger(__name__)
 
@@ -65,6 +66,8 @@ class JsonPermit:
     request: object | None = None
 
     def allow(self, request):
+        if request.url != self.action:
+            return False
         try:
             if self.consumed or self.rejected or request.url != self.action or not json_equal(request_body(request), self.body):
                 raise ValueError("RPC differs from review")
@@ -86,7 +89,7 @@ def query_tokens(query):
 
 
 class FinalPermit(JsonPermit):
-    def __init__(self, url, forms, notice_id=None):
+    def __init__(self, url, forms, notice_id=None, current_forms=None):
         company, posting = urlparse(url).path.strip("/").split("/")[:2]
         main = forms[0]
         self.operation = "ApiSubmitMultipleFormsAction" if len(forms) > 1 else "ApiSubmitSingleApplicationFormAction"
@@ -102,9 +105,13 @@ class FinalPermit(JsonPermit):
                                                  "sourceFormDefinitionId": f.get("sourceFormDefinitionId")} for f in forms[1:]])
         self.variables = variables
         self.notice_id = notice_id
+        self.current_forms = current_forms or forms
+        self.post_data_override = None
         super().__init__(f"https://jobs.ashbyhq.com/api/non-user-graphql?op={self.operation}", {})
 
     def allow(self, request):
+        if request.url != self.action:
+            return False
         try:
             body = request_body(request)
             variables = body["variables"]
@@ -121,9 +128,34 @@ class FinalPermit(JsonPermit):
                 or any(value is not None and (not isinstance(value, str) or len(value) > 4096)
                        for value in (variables.get("deviceFingerprint"),))):
                 raise ValueError("Final action differs from approval")
-        except (ValueError, TypeError, KeyError, UnicodeError):
+        except (ValueError, TypeError, KeyError, UnicodeError) as exc:
+            try:
+                b = request_body(request)
+                v = b.get("variables") or {}
+                q_ok = isinstance(b.get("query"), str) and query_tokens(b["query"]) == query_tokens(QUERIES[self.operation])
+                mismatched = [k for k, val in self.variables.items() if v.get(k) != val]
+                extra_v = sorted(set(v) - (set(self.variables) | {"recaptchaToken", "sourceAttributionCode", "viewedAutomatedProcessingLegalNoticeRuleId", "deviceFingerprint", "applicationRequestId"}))
+                logger.warning(
+                    "final_permit_rejected url=%s op=%s expected_op=%s query_ok=%s mismatched=%s extra_vars=%s has_recaptcha=%s notice_ok=%s err=%s",
+                    request.url, b.get("operationName"), self.operation, q_ok, mismatched, extra_v,
+                    bool(v.get("recaptchaToken")), v.get("viewedAutomatedProcessingLegalNoticeRuleId") == self.notice_id, exc,
+                )
+            except Exception:
+                logger.warning("final_permit_rejected_unparseable url=%s err=%s", request.url, exc)
             self.rejected = True
             return False
+        if len(self.current_forms) == 1:
+            latest_id = self.current_forms[0]["formControls"][0]["identifier"]
+            if latest_id != variables.get("actionIdentifier"):
+                patched = {**body, "variables": {**variables, "actionIdentifier": latest_id}}
+                self.post_data_override = json.dumps(patched).encode("utf-8")
+        elif len(self.current_forms) > 1:
+            latest_main = self.current_forms[0]["formControls"][0]["identifier"]
+            latest_surveys = [{"formRenderId": f["id"], "actionIdentifier": f["formControls"][0]["identifier"],
+                               "sourceFormDefinitionId": f.get("sourceFormDefinitionId")} for f in self.current_forms[1:]]
+            if latest_main != variables.get("applicationFormActionIdentifier") or latest_surveys != variables.get("surveyIdentifiers"):
+                patched = {**body, "variables": {**variables, "applicationFormActionIdentifier": latest_main, "surveyIdentifiers": latest_surveys}}
+                self.post_data_override = json.dumps(patched).encode("utf-8")
         self.consumed, self.request = True, request
         return True
 
@@ -196,9 +228,9 @@ def scalar_value(field, value):
             return value
         if isinstance(value, str):
             norm = value.strip().casefold()
-            if norm in {"true", "yes"}:
+            if norm in {"true", "yes"} or norm.startswith(("yes,", "yes ")):
                 return True
-            if norm in {"false", "no"}:
+            if norm in {"false", "no"} or norm.startswith(("no,", "no ")):
                 return False
         raise AppError("MISSING_REQUIRED_FIELD", "Confirm yes or no for the employer question.", 422)
     if kind == "MultiValueSelect":
@@ -240,7 +272,8 @@ def audit_forms(original, current, expected):
         return {e["field"]["path"]: e for f in forms for s in f.get("sections", []) for e in s.get("fieldEntries", [])}
 
     def contract(forms):
-        return [{"id": f["id"], "definition": f.get("sourceFormDefinitionId"), "controls": f.get("formControls"),
+        return [{"id": f["id"], "definition": f.get("sourceFormDefinitionId"),
+                 "controls": [{"title": c.get("title")} for c in (f.get("formControls") or [])],
                  "sections": [{"hidden": s.get("isHidden"), "fields": [
                      {"field": {k: e["field"].get(k) for k in ("path", "type", "title", "humanReadablePath", "isMany", "selectableValues", "locationTypes")},
                       "required": e.get("isRequired"), "hidden": e.get("isHidden"), "help": e.get("descriptionHtml")}
@@ -303,18 +336,22 @@ async def submit(adapter, page, gate, url, snapshot):
     current = list(forms)
     expected = {}
     company = urlparse(url).path.strip("/").split("/")[0]
+    host = urlparse(url).hostname
+    app_id = getattr(adapter, "app_id", None)
     answers = snapshot["answers"]
     fields = {f["field_key"]: f for f in observed["fields"]}
     if set(answers) - set(fields) or any(f["required"] and f["field_key"] not in answers for f in fields.values()):
         raise AppError("MISSING_REQUIRED_FIELD", "The approved snapshot does not contain all required answers.", 422)
     authorize = lambda: adapter.authorize(snapshot)
     await authorize()
+    filled_count = 0
     for key, value in answers.items():
         field = fields[key]
         form = forms[field["form_index"]]
         base = {"organizationHostedJobsPageName": company, "formRenderIdentifier": form["id"],
                 "formDefinitionIdentifier": form.get("sourceFormDefinitionId"), "path": key}
         if field["hosted_type"] == "File":
+            set_stage(app_id, "uploading_resume", "Uploading original resume PDF to employer…", host=host)
             if value != snapshot["resume_id"] or not adapter.load_resume:
                 raise AppError("FORBIDDEN", "Only the reviewed, owned original resume may be uploaded.", 403)
             filename, original = await adapter.load_resume(value)
@@ -324,6 +361,8 @@ async def submit(adapter, page, gate, url, snapshot):
             data = await rpc(page, gate, authorize, "ApiSetFormValueToFile", {**base, "fileHandle": handle})
             updated = data.get("setFormValueToFile")
         else:
+            filled_count += 1
+            set_stage(app_id, "filling_answers", f"Filling form answers ({filled_count}/{len(answers)})…", host=host)
             converted = await location_value(page, gate, authorize, field, value) if field["hosted_type"] == "Location" else scalar_value(field, value)
             data = await rpc(page, gate, authorize, "ApiSetFormValue", {**base, "value": converted})
             updated = data.get("setFormValue")
@@ -341,16 +380,19 @@ async def submit(adapter, page, gate, url, snapshot):
 
     # Reload only the site's own previously observed reCAPTCHA script after approval.
     gate.update(hosted=True, approved=True, authorize=authorize, permit=None)
-    await page.evaluate(r"""() => {
+    await page.evaluate(r"""() => new Promise(resolve => {
       for(const old of document.querySelectorAll('script[src]')) {
         const url=new URL(old.src);
         if(['www.google.com','www.recaptcha.net'].includes(url.hostname) && /^\/recaptcha\/(api|enterprise)\.js$/.test(url.pathname)) {
           const script=document.createElement('script');script.src=old.src;script.nonce=old.nonce;
-          old.replaceWith(script);break;
+          script.onload=()=>resolve(true);script.onerror=()=>resolve(false);
+          setTimeout(()=>resolve(false),5000);
+          old.replaceWith(script);return;
         }
       }
-    }""")
-    permit = FinalPermit(url, forms, observed.get("notice_id"))
+      resolve(false);
+    })""")
+    permit = FinalPermit(url, forms, observed.get("notice_id"), current_forms=current)
     receipt = asyncio.get_running_loop().create_future()
 
     async def receive(response):
@@ -363,6 +405,16 @@ async def submit(adapter, page, gate, url, snapshot):
             ok = (200 <= response.status < 300 and not result.get("errors") and len(confirmations) == len(forms)
                   and all(c and c.get("__typename") == "FormSubmitSuccess" for c in confirmations)
                   and not (data.get("messages") or {}).get("blockMessageForCandidateHtml"))
+            if not ok:
+                logger.warning(
+                    "ashby_submit_rejected status=%s errors=%s typenames=%s form_errors=%s error_messages=%s block_msg=%s",
+                    response.status,
+                    str(result.get("errors"))[:300],
+                    [c.get("__typename") if isinstance(c, dict) else None for c in confirmations],
+                    [c.get("formErrors") if isinstance(c, dict) else None for c in confirmations],
+                    [c.get("errorMessages") if isinstance(c, dict) else None for c in confirmations],
+                    str((data.get("messages") or {}).get("blockMessageForCandidateHtml"))[:200],
+                )
             receipt.set_result(ok)
         except (ValueError, TypeError, AttributeError):
             receipt.set_result(False)
@@ -370,12 +422,24 @@ async def submit(adapter, page, gate, url, snapshot):
     page.on("response", receive)
     await authorize()
     gate["permit"] = permit
+    set_stage(app_id, "submitting_form", "Submitting application & awaiting employer confirmation…", host=host)
     await page.locator("button.ashby-application-form-submit-button").click()
     try:
         verified = await asyncio.wait_for(receipt, 30)
     except TimeoutError:
+        diag = {}
+        try:
+            diag = await page.evaluate("""() => ({
+                hasGrecaptcha: typeof window.grecaptcha !== 'undefined',
+                captchaChallengeVisible: [...document.querySelectorAll('iframe[src*="recaptcha"]')].some(f => f.offsetWidth > 200 && f.offsetHeight > 200),
+                errorText: [...document.querySelectorAll('[role="alert"], .ashby-application-form-error, [class*="error"]')].map(e => (e.innerText || '').trim()).filter(Boolean).slice(0, 5),
+            })""")
+        except Exception:
+            pass
+        logger.warning("hosted_submit_timeout consumed=%s rejected=%s diag=%s", permit.consumed, permit.rejected, diag)
         raise AppError("SUBMISSION_VERIFICATION_FAILED", "The employer did not confirm submission. CAPTCHA or another manual step may be required; check the employer before retrying.", 409) from None
     if not verified or not permit.consumed or permit.rejected:
+        logger.warning("ashby_submit_final_check_failed verified=%s consumed=%s rejected=%s", verified, permit.consumed, permit.rejected)
         raise AppError("SUBMISSION_VERIFICATION_FAILED", "The employer rejected or did not confirm the application; automatic retry is disabled.", 409)
     return {"verified": True, "confirmation": "Employer returned FormSubmitSuccess for the approved application and surveys.",
             "form_schema_version": observed["version"], "adapter_version": TRANSPORT}

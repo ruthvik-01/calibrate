@@ -12,7 +12,6 @@ import { Badge, Empty, JobCard, Loading, Notice, PageHeading, Pagination, Segmen
 import { GlassButton } from "./liquid-glass";
 import { GlassSearch, type GlassSearchLayer } from "./liquid-glass/glass-search";
 import { useMobileGlass } from "@/lib/use-mobile-glass";
-import { WorkflowStepper } from "./workflow-guide";
 
 import { BulkApplications } from "./bulk-applications";
 import { useBulkRun } from "./bulk-run";
@@ -36,13 +35,14 @@ export function Jobs({ initialTab = "all" }: { initialTab?: "all" | "matches" })
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [selected, setSelected] = useState<Record<string, Job>>({});
-  const run = useBulkRun();
+  const [sbertCount, setSbertCount] = useState(10);
   function removeUnavailableJob(id: string) {
     setSelected(items=>{ const next={...items}; delete next[id]; return next; });
     setJobs(page=>page ? {...page,jobs:page.jobs.filter(item=>item.id!==id),total:Math.max(0,page.total-1)} : page);
     setMatches(page=>page ? {...page,matches:page.matches.filter(item=>item.job.id!==id),total:Math.max(0,page.total-1)} : page);
     setVersion(value=>value+1);
   }
+  const run = useBulkRun();
   useEffect(() => {
     const ids = Object.keys(run.unavailable);
     if (!ids.length) return;
@@ -78,8 +78,27 @@ export function Jobs({ initialTab = "all" }: { initialTab?: "all" | "matches" })
       setVersion(v => v + 1); setOffset(0);
     } catch (error) { setError((error as Error).message); setNotice(""); } finally { setBusy(false); }
   }
+  async function selectTopSbert(count: number) {
+    const clamped = Math.max(1, Math.min(500, Math.round(count) || 100));
+    setSbertCount(clamped);
+    setBusy(true); setError("");
+    try {
+      const data = await api<MatchPage>(`/matches?method=sbert&limit=${clamped}&offset=0`);
+      if (!data.matches.length) {
+        setNotice(data.stale ? "Your SBERT matches are stale. Click Refresh my matches first." : "No SBERT matches yet. Click Refresh my matches first.");
+        setTab("matches");
+        return;
+      }
+      setSelected(Object.fromEntries(data.matches.map(item => [item.job.id, item.job])));
+      setNotice(`Selected top ${data.matches.length} SBERT-matched jobs. Use Bulk applications below to prepare or start automatic submission.`);
+    } catch (caught) {
+      setError((caught as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
   function jobSelection(job: Job) {
-    return <label className="check-label small"><input type="checkbox" aria-label={`Select ${job.title} at ${job.company}`} checked={!!selected[job.id]} disabled={busy} onChange={e => { setSelected(values => { const next = { ...values }; if (e.target.checked) next[job.id] = job; else delete next[job.id]; return next; }); }} />Select for bulk application</label>;
+    return <label className="check-label small"><input name={`select-job-${job.id}`} type="checkbox" aria-label={`Select ${job.title} at ${job.company}`} checked={!!selected[job.id]} disabled={busy} onChange={e => { setSelected(values => { const next = { ...values }; if (e.target.checked) next[job.id] = job; else delete next[job.id]; return next; }); }} />Select for bulk application</label>;
   }
   const visibleJobs = tab === "all" ? jobs?.jobs ?? [] : matches?.matches.map(match => match.job) ?? [];
   const searchLayers = useMemo<GlassSearchLayer[]>(() => [
@@ -118,27 +137,12 @@ export function Jobs({ initialTab = "all" }: { initialTab?: "all" | "matches" })
     <div className="page-heading">
       <div>
         <h1>Jobs</h1>
-        <p className="muted">Search opportunities or compare matches with your profile.</p>
+        <p className="muted">Search live Ashby opportunities or select top SBERT matches to apply.</p>
       </div>
       <button type="button" className="link small" disabled={busy} onClick={refreshJobs} title="Refresh dataset inventory">
         ↻ Refresh inventory
       </button>
     </div>
-    <WorkflowStepper
-      compact
-      ariaLabel="Job discovery steps"
-      steps={tab === "all"
-        ? [
-            { id: "search", step: 1, title: "Search & filter", detail: "Narrow down by role, company, or location", status: "current" },
-            { id: "select", step: 2, title: "Select or open a job", detail: "Check boxes for bulk prep or open details", status: Object.keys(selected).length > 0 ? "done" : "upcoming" },
-            { id: "prepare", step: 3, title: "Prepare & review", detail: "Confirm answers before any submission", status: Object.keys(selected).length > 0 ? "current" : "upcoming" },
-          ]
-        : [
-            { id: "method", step: 1, title: "Pick method & refresh", detail: "Run SBERT, TF-IDF, or keyword matching", status: matches?.matches.length ? "done" : "current" },
-            { id: "inspect", step: 2, title: "Inspect match scores", detail: "Open any card to see skill evidence", status: matches?.matches.length ? "current" : "upcoming" },
-            { id: "apply", step: 3, title: "Apply or bulk prepare", detail: "Select roles below to prepare applications", status: Object.keys(selected).length > 0 ? "current" : "upcoming" },
-          ]}
-    />
     <SegmentedTabs
       ariaLabel="Job views"
       className="minimal-tabs"
@@ -186,29 +190,31 @@ export function Jobs({ initialTab = "all" }: { initialTab?: "all" | "matches" })
     ) :
       (
         <div className="filters minimal-search-card">
-          <label style={{ margin: 0, flex: 1 }}>Matching method
-            <Select label="Matching method" value={method} onChange={value => { setMethod(value as Method); setOffset(0); }} options={[
-              { value: "sbert", label: "SBERT semantic + structured signals" },
-              { value: "keyword", label: "Keyword overlap (instant)" },
-              { value: "tfidf", label: "TF-IDF similarity" },
-            ]} />
-          </label>
+          <div style={{ margin: 0, flex: 1 }}>
+            <p className="small muted" style={{ margin: 0 }}>Matching method</p>
+            <p style={{ margin: "4px 0 0", fontWeight: 500 }}>SBERT semantic + structured signals</p>
+          </div>
           <GlassButton material="tinted" size="sm" pull={pull} tempo={tempo} className="turio-glass-primary" disabled={busy} onClick={generate}>{busy ? "Working…" : "Refresh my matches"}</GlassButton>
         </div>
       )}
     {error && <Notice kind="error">{error}</Notice>}{notice && <Notice>{notice}</Notice>}
-    <BulkApplications selected={selected} onSelect={setSelected} visibleJobs={visibleJobs} loading={loading}
-      externalBusy={busy} onBusyChange={setBusy} />
+    <BulkApplications
+      selected={selected}
+      onSelect={setSelected}
+      visibleJobs={visibleJobs}
+      loading={loading}
+      externalBusy={busy}
+      onBusyChange={setBusy}
+      sbertBatch={{ count: sbertCount, onCountChange: setSbertCount, onSelect: selectTopSbert }}
+    />
     {loading ? <Loading /> : tab === "all" ? jobs && (jobs.jobs.length ? <><div className="job-grid">{jobs.jobs.map(job => <JobCard key={job.id} job={job} selection={jobSelection(job)} />)}</div><Pagination offset={offset} total={jobs.total} onChange={setOffset} /></> :
       <Empty title="No jobs found">No jobs match these filters, or your job inventory has not been imported yet. Try a broader search or refresh the configured dataset.</Empty>) :
       matches && (matches.matches.length ? <><p className="small muted" style={{ marginBottom: 20 }}>Scores describe relevance, not hiring probability. Open an opportunity to see the evidence.</p><div className="job-grid">{matches.matches.map(match => <JobCard key={match.id} job={match.job} match={match} selection={jobSelection(match.job)} />)}</div><Pagination offset={offset} total={matches.total} onChange={setOffset} /></> :
-        <Empty title={matches.stale ? "Recommendations need updating" : `No ${method} recommendations yet`}
-          action={method === "keyword"
-            ? <Link className="button secondary" href="/profile">Review profile</Link>
-            : <button type="button" className="button secondary" onClick={() => { setMethod("keyword"); setOffset(0); }}>Show keyword matches</button>}>
+        <Empty title={matches.stale ? "Recommendations need updating" : "No SBERT recommendations yet"}
+          action={<Link className="button secondary" href="/profile">Review profile</Link>}>
           {matches.stale ? "Your profile, inventory or ranking configuration changed. Refresh your matches."
-            : method === "keyword" ? "Add your skills and experience, then refresh your matches using the method above."
-            : `Nothing has been ranked with ${method} yet. Keyword matching needs no model download and runs instantly; the semantic methods need a refresh first.`}</Empty>)}
+            : "Add your skills and experience, then click Refresh my matches above to rank roles with SBERT."}
+        </Empty>)}
   </Workspace>;
 }
 
@@ -217,6 +223,7 @@ export function JobDetail({ jobId, matchId }: { jobId: string; matchId?: string 
   const [job, setJob] = useState<Job | null>(null); const [match, setMatch] = useState<Match | null>(null);
   const [error, setError] = useState(""); const [staleNotice, setStaleNotice] = useState(""); const [busy, setBusy] = useState(false);
   const key = useRef<Record<string, string> | null>(null);
+  const run = useBulkRun();
   useEffect(() => {
     if (!user) return;
     api<Job>(`/jobs/${jobId}`).then(setJob).catch(error => setError(error.message));

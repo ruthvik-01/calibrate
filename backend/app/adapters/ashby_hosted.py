@@ -109,11 +109,12 @@ INSPECT_HOSTED = r"""metadata => {
       const title = [label?.textContent, field.title, field.humanReadablePath, control?.getAttribute('aria-label'), fallbackKeyTitle].map(v=>v?.trim()).find(Boolean) || '';
       if (!key || !title) return {error:'A hosted field has no stable identity or label.'};
       let kind = 'manual', type = field.type === 'LongText' ? 'textarea' : 'text', options = [];
-      if (control && !field.isMany) {
-        if (field.type === 'Boolean' && control.type === 'checkbox') {
-          kind = 'boolean'; type = 'select';
-          options = [{value:'true',label:'Yes'},{value:'false',label:'No'}];
-        } else if (control.type === 'radio') {
+      if (field.type === 'Boolean' && !field.isMany) {
+        kind = control && control.type === 'checkbox' ? 'boolean' : 'manual';
+        type = 'select';
+        options = [{value:'true',label:'Yes'},{value:'false',label:'No'}];
+      } else if (control && !field.isMany) {
+        if (control.type === 'radio') {
           kind = 'radio'; type = 'select';
           options = radioOptions(controls.filter(e=>e.type==='radio'));
           if (new Set(options.map(o=>o.value)).size !== options.length)

@@ -41,13 +41,23 @@ export function Dashboard() {
   const step1Done = hasResume || hasProfileDetails;
   const matchCount = matches?.total ?? 0;
   const step2Done = matchCount > 0;
-  const step3Done = (s?.submitted ?? 0) > 0 && needsAttention === 0;
-  const step4Done = (s?.offers ?? 0) > 0;
+  const step3Done = (s?.submitted ?? 0) > 0 && inProgress === 0 && needsAttention === 0;
 
-  const doneFlags = [step1Done, step2Done, step3Done, step4Done];
+  const doneFlags = [step1Done, step2Done, step3Done];
   const firstPendingIdx = doneFlags.indexOf(false);
   const statusFor = (idx: number): WorkflowStep["status"] =>
     doneFlags[idx] ? "done" : firstPendingIdx === idx ? "current" : "upcoming";
+
+  const step3Detail =
+    inProgress > 0 && needsAttention > 0
+      ? `${inProgress} pending answers · ${needsAttention} failed`
+      : inProgress > 0
+        ? `${inProgress} waiting for answers or review`
+        : needsAttention > 0
+          ? `${needsAttention} failed`
+          : (s?.submitted ?? 0) > 0
+            ? `${s?.submitted ?? 0} submitted`
+            : "Pick jobs & confirm fields";
 
   const steps: WorkflowStep[] = [
     {
@@ -69,27 +79,18 @@ export function Dashboard() {
     {
       id: "apply",
       step: 3,
-      title: "Prepare & review",
-      detail: needsAttention > 0 ? `${needsAttention} waiting for answers` : inProgress > 0 ? `${inProgress} in progress` : step3Done ? `${s?.submitted ?? 0} submitted` : "Pick jobs & confirm fields",
+      title: "Prepare & apply",
+      detail: step3Detail,
       status: statusFor(2),
-      href: needsAttention > 0 || inProgress > 0 ? "/applications" : "/jobs",
-    },
-    {
-      id: "track",
-      step: 4,
-      title: "Track & interviews",
-      detail: (s?.interviews ?? 0) > 0 ? `${s?.interviews} interviews · ${s?.offers ?? 0} offers` : "Log outcomes & follow-ups",
-      status: statusFor(3),
-      href: "/interviews",
+      href: inProgress > 0 || needsAttention > 0 ? "/applications" : "/jobs",
     },
   ];
 
   const actionLabel = [
     "Set up profile",
     "Match my profile",
-    needsAttention > 0 ? "Review applications" : inProgress > 0 ? "Open applications" : "Browse jobs",
-    "View interviews",
-  ][firstPendingIdx] ?? "Continue";
+    inProgress > 0 || needsAttention > 0 ? "Review applications" : "Browse jobs",
+  ][firstPendingIdx] ?? "View applications";
 
   return <Workspace>{error && <Notice kind="error">{error}</Notice>}{!data && !error ? <Loading /> : data && s && <>
     <section className="dashboard-hero minimal-hero">

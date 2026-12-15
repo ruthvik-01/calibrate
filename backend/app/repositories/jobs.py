@@ -28,12 +28,13 @@ def eligible():
     # column kept out of line, and detoasting it per row made this filter
     # dominate every inventory query.
     return (Job.application_deadline.is_(None) | (Job.application_deadline >= utcnow())) & (
-        Job.availability_status != "closed")
+        Job.availability_status.notin_(("closed", "expired")))
 
 
 def available(job):
+    status = (job.raw_payload or {}).get("_turio_availability", {}).get("status") if job is not None else None
     return job is not None and (job.application_deadline is None or job.application_deadline >= utcnow()) and (
-        (job.raw_payload or {}).get("_turio_availability", {}).get("status") != "closed")
+        status not in {"closed", "expired"})
 
 
 async def mark_unavailable(session, job_id, reason):
@@ -135,6 +136,10 @@ async def inventory_fingerprint(session: AsyncSession) -> str:
         session.add(row)
         await session.flush()
     return await _compute_fingerprint(session)
+
+
+async def bump_inventory(session: AsyncSession) -> None:
+    await _bump_inventory(session)
 
 
 async def _bump_inventory(session: AsyncSession) -> None:

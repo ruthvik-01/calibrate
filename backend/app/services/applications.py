@@ -1,5 +1,6 @@
 """Application state machine with immutable review and idempotent approval."""
 
+import logging
 import re
 from datetime import timedelta
 from urllib.parse import urlparse
@@ -21,6 +22,7 @@ from app.services.jobs import to_job_data
 from app.services.profile import get_profile
 from app.services import application_operations as operations
 from app.services import ai_mapping
+from app.services.agent_telemetry import clear_stage, set_stage
 from app.services.resume_parser import parse_resume
 from app.repositories import profiles as profile_repo
 from app.schemas.profile import ProfileUpdateRequest
@@ -190,9 +192,11 @@ async def start(session, user_id, application_id, adapter, *, ai_assist=False):
     token = operations.begin(app, "prepare")
     adapter.operation_token = token
     repo.event(session, app, "inspection_started")
+    set_stage(app.id, "checking_eligibility", "Checking ATS & job availability…")
     await session.commit()
     try:
         schema = await adapter.inspect(app.application_url)
+        set_stage(app.id, "mapping_answers", "Mapping profile, resume & saved answers…")
         await guard_operation(session, app, token)
         new_fields = [ApplicationField(application_id=app.id, field_key=f["field_key"],
             label=f["label"], input_type=f["input_type"], required=f["required"], options=f.get("options", []),
@@ -242,7 +246,7 @@ async def start(session, user_id, application_id, adapter, *, ai_assist=False):
                     value = history.get(mapping.question_key(field)) if mapping.reusable(field) else None
                     source = "saved_answer" if mapping.has_value(value) else "missing"
                     confirmed = mapping.has_value(value)
-            if not mapping.has_value(value) and local_answer is None and resume_facts and field.normalized_intent in mapping.CONTACT_FACTS:
+            if not mapping.has_value(value) and local_answer is None and resume_facts and field.normalized_intent in (mapping.CONTACT_FACTS | mapping.DERIVED_PROFILE_FACTS):
                 value = mapping.profile_value(field, resume_facts, user.email, app.resume_id)
                 source, confirmed = ("ai_profile", False) if field.field_key in decisions else ("profile", True)
             if mapping.has_value(value) or local_answer is not None:
@@ -274,12 +278,15 @@ async def start(session, user_id, application_id, adapter, *, ai_assist=False):
         app.status = "needs_input" if any(f.required and not mapping.complete(f, a) for f, a in pairs) else "ready_for_review"
         repo.event(session, app, "fields_mapped", field_count=len(new_fields), status=app.status)
         operations.clear(app)
+        clear_stage(app.id)
         await session.commit()
         return await to_data(session, app)
     except AppError as exc:
+        clear_stage(app.id)
         await fail(session, app, exc, token=token)
         raise
     except Exception as exc:
+        clear_stage(app.id)
         error = AppError("BROWSER_ACTION_FAILED", "Application inspection stopped unexpectedly. Continue manually or prepare again.", 503)
         await fail(session, app, error, token=token)
         raise error from exc
@@ -444,6 +451,7 @@ async def review(session, user_id, application_id, adapter):
     token = operations.begin(app, "review")
     adapter.operation_token = token
     repo.event(session, app, "fill_started")
+    set_stage(app.id, "verifying_form", "Verifying employer form snapshot…")
     await session.commit()
     try:
         if snapshot["schema"].get("version") == "ashby-hosted-v1":
@@ -452,12 +460,15 @@ async def review(session, user_id, application_id, adapter):
         else:
             await adapter.fill(app.application_url, snapshot)
     except AppError as exc:
+        clear_stage(app.id)
         await fail(session, app, exc, token=token)
         raise
     except Exception as exc:
+        clear_stage(app.id)
         error = AppError("BROWSER_ACTION_FAILED", "Application filling stopped unexpectedly. No submission was performed.", 503)
         await fail(session, app, error, token=token)
         raise error from exc
+    clear_stage(app.id)
     await guard_operation(session, app, token)
     app.review_snapshot = snapshot
     app.review_token = digest(snapshot)
@@ -571,6 +582,7 @@ async def approve(session, user_id, application_id, payload, request_key, adapte
     # Persist intent BEFORE external side effects. A crash leaves submitting,
     # never a retryable ready state that could send a duplicate application.
     await session.commit()
+    set_stage(app.id, "authorizing", "Verifying approval & starting browser agent…")
     try:
         evidence = await adapter.submit(app.application_url, app.review_snapshot)
         await guard_operation(session, app, token)
@@ -587,11 +599,13 @@ async def approve(session, user_id, application_id, payload, request_key, adapte
         app.status = "verification_failed"
         repo.event(session, app, "verification_failed", error_code=exc.code, message=exc.message)
     except Exception:
+        logging.getLogger(__name__).exception("submission_unexpected_error application=%s", app.id)
         await guard_operation(session, app, token)
         app.status = "verification_failed"
         repo.event(session, app, "verification_failed", error_code="BROWSER_ACTION_FAILED",
                    message="Submission stopped unexpectedly. Check the employer site; automatic retry is disabled.")
     operations.clear(app)
+    clear_stage(app.id)
     await session.flush()
     result = (await to_data(session, app)).model_dump(mode="json")
     record.response = result

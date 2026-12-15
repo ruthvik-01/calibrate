@@ -9,7 +9,24 @@ from app.core.errors import AppError
 from app.ml.scoring import digest
 
 ALIASES = {
-    "full_name": {"full name", "name", "legal name"},
+    "full_name": {
+        "full name", "name", "legal name", "full legal name", "legal full name",
+        "legal first and last name", "first and last name", "preferred name",
+        "preferred full name", "your name", "candidate name", "applicant name",
+    },
+    "first_name": {
+        "first name", "preferred first name", "legal first name", "given name",
+        "first name preferred",
+    },
+    "last_name": {
+        "last name", "preferred last name", "legal last name", "surname",
+        "family name", "last name preferred",
+    },
+    "current_employer": {
+        "current employer", "current company", "most recent employer",
+        "current or most recent employer", "current or most recent company",
+        "present employer", "most recent company", "current organization",
+    },
     "email": {"email", "email address"},
     "phone": {"phone", "phone number", "telephone"},
     "location": {"location", "current location", "city", "current city"},
@@ -21,10 +38,22 @@ ALIASES = {
     "achievements": {"achievements", "awards", "awards and achievements"},
     "resume": {"resume", "cv", "resume cv", "upload resume", "resume upload", "upload resume cv", "resume cv upload", "curriculum vitae", "upload your resume", "resume pdf"},
     "work_authorization_status": {"work authorization", "work authorization status"},
-    "sponsorship_required": {"sponsorship required", "require sponsorship", "do you require visa sponsorship"},
+    "sponsorship_required": {
+        "sponsorship required", "require sponsorship", "do you require sponsorship",
+        "do you require visa sponsorship",
+        "will you now or in the future require sponsorship",
+        "will you now or in the future require visa sponsorship",
+        "will you now or in the future require employment visa sponsorship",
+        "will you now or in the future require sponsorship for employment visa status",
+        "do you now or in the future require sponsorship",
+        "do you now or in the future require visa sponsorship",
+        "do you now or in the future require employment visa sponsorship",
+    },
 }
 
 CONTACT_FACTS = {"full_name", "email", "phone", "location", "linkedin_url", "github_url", "portfolio_url"}
+DERIVED_PROFILE_FACTS = {"first_name", "last_name", "current_employer"}
+CANONICAL_QUESTION_INTENTS = {"sponsorship_required", "work_authorization_status"}
 
 
 def normalize_label(label: str) -> str:
@@ -34,11 +63,12 @@ def normalize_label(label: str) -> str:
 @lru_cache(maxsize=2048)
 def intent(label: str, input_type: str) -> str:
     key = normalize_label(label)
-    factual_key = re.sub(r"^(?:please )?(?:share|provide|enter|what is) (?:your )?", "", key)
+    factual_key = re.sub(r"^(?:please )?(?:share|provide|enter|what is|upload) (?:your )?", "", key)
+    factual_key = re.sub(r"^your ", "", factual_key)
     factual_key = re.sub(r" (?:optional|required)$", "", factual_key)
     factual_key = re.sub(r"^(?:link|url) to (?:your )?", "", factual_key)
     for name, aliases in ALIASES.items():
-        if key in aliases or (name in CONTACT_FACTS and factual_key in aliases):
+        if key in aliases or ((name in (CONTACT_FACTS | DERIVED_PROFILE_FACTS) or name == "resume") and factual_key in aliases):
             return name
     return "custom"  # Never infer sensitive intent from a keyword in a longer question.
 
@@ -49,9 +79,36 @@ def legacy_question_key(field) -> str:
 
 def question_key(field) -> str:
     canonical = intent(field.label, field.input_type)
-    if canonical in CONTACT_FACTS and field.input_type in {"text", "email", "tel", "url"}:
+    if canonical in (CONTACT_FACTS | DERIVED_PROFILE_FACTS) and field.input_type in {"text", "email", "tel", "url"}:
         return digest(["contact_fact", canonical])
+    if canonical in CANONICAL_QUESTION_INTENTS:
+        return digest(["canonical_question", canonical, field.input_type, field.options])
     return legacy_question_key(field)
+
+
+def _derive_name_part(profile, part: str) -> str | None:
+    full = (getattr(profile, "full_name", None) or "").strip()
+    if not full:
+        return None
+    parts = full.split()
+    if part == "first_name":
+        return parts[0] if parts else None
+    if part == "last_name":
+        return " ".join(parts[1:]) if len(parts) >= 2 else None
+    return None
+
+
+def _derive_current_employer(profile) -> str | None:
+    experiences = getattr(profile, "experiences", None) or []
+    for exp in experiences:
+        company = (getattr(exp, "company", None) or "").strip()
+        if getattr(exp, "is_current", False) and company:
+            return company
+    for exp in experiences:
+        company = (getattr(exp, "company", None) or "").strip()
+        if company:
+            return company
+    return None
 
 
 def profile_value(field, profile, email, resume_id):
@@ -60,6 +117,10 @@ def profile_value(field, profile, email, resume_id):
         value = getattr(profile, "contact_email", None) or email
     elif canonical == "resume":
         value = str(resume_id) if resume_id else None
+    elif canonical in {"first_name", "last_name"}:
+        value = _derive_name_part(profile, canonical)
+    elif canonical == "current_employer":
+        value = _derive_current_employer(profile)
     elif canonical != "custom":
         value = getattr(profile, canonical, None)
     else:

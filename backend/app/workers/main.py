@@ -4,6 +4,7 @@ import argparse
 import asyncio
 import logging
 import sys
+import time
 from contextlib import suppress
 from uuid import uuid4
 
@@ -13,7 +14,7 @@ from app.core.errors import AppError
 from app.core.logging import configure_logging
 from app.repositories import runs as repo
 from app.schemas.run import RunCreate
-from app.services import applications, job_ingestion, jobs, matching
+from app.services import applications, ashby_sync, job_expiration, job_ingestion, jobs, matching
 
 logger = logging.getLogger(__name__)
 
@@ -29,7 +30,13 @@ async def execute(factory, run):
 
         request = RunCreate(kind=run.run_type, **run.payload)
         if request.kind == "jobs_refresh":
-            summary = await job_ingestion.ingest_dataset(session, checkpoint=checkpoint)
+            if get_settings().live_ashby_sync_enabled:
+                sync_res = await ashby_sync.sync_live_ashby_jobs(session, checkpoint=checkpoint)
+                summary = sync_res.ingest
+            else:
+                summary = await job_ingestion.ingest_dataset(session, checkpoint=checkpoint)
+                await job_expiration.purge_expired_jobs(session)
+                await session.commit()
             return jobs.to_refresh_result(summary).model_dump(mode="json")
         if request.kind == "matches_refresh":
             result = await matching.generate(session, run.user_id, request.method, checkpoint=checkpoint)
@@ -112,9 +119,36 @@ async def run_once(factory, worker_id, lease_seconds=None):
         return finished.state
 
 
+async def purge_expired_once(factory, *, sync_live: bool = False) -> int:
+    """Purge expired/closed unreferenced jobs once and commit (plus live Ashby sync on daily schedule)."""
+    if sync_live and get_settings().live_ashby_sync_enabled:
+        async with factory() as session:
+            sync_res = await ashby_sync.sync_live_ashby_jobs(session)
+        purged = sync_res.deleted_non_working + sync_res.deleted_dead_ashby
+        logger.info("daily_ashby_sync_complete", extra={"extra_fields": {
+            "inserted": sync_res.ingest.inserted, "updated": sync_res.ingest.updated,
+            "deleted_non_working": sync_res.deleted_non_working, "deleted_dead_ashby": sync_res.deleted_dead_ashby,
+        }})
+        return purged
+    async with factory() as session:
+        purged = await job_expiration.purge_expired_jobs(session)
+        await session.commit()
+    logger.info("expired_jobs_purged", extra={"extra_fields": {"purged": purged}})
+    return purged
+
+
 async def serve(factory, worker_id=None):
     worker_id = worker_id or uuid4().hex
+    last_purge_at = 0.0
     while True:
+        now = time.monotonic()
+        interval = get_settings().expired_job_purge_interval_seconds
+        if last_purge_at == 0.0 or (now - last_purge_at) >= interval:
+            try:
+                await purge_expired_once(factory, sync_live=(last_purge_at != 0.0))
+            except Exception as exc:
+                logger.warning("expired_jobs_purge_failed", extra={"extra_fields": {"error_type": type(exc).__name__}})
+            last_purge_at = now
         try:
             result = await run_once(factory, worker_id)
         except Exception as exc:

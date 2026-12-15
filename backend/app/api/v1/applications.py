@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 
 from app.adapters.ashby import AshbyAdapter
+from app.adapters.greenhouse import GreenhouseAdapter, MultiATSAdapter
 from app.api.deps import CurrentUserId, StorageDep
 from app.core.db import get_session
 from app.core.errors import AppError
@@ -21,6 +22,7 @@ from app.ml.scoring import digest
 from app.schemas.application import AnswersRequest, ApplicationCapability, ApplicationCreate, ApplicationData, ApplicationPage, ApplicationPatch, ApplicationStatus, ApprovalRequest, DraftRequest, Outcome, PreparationRequest
 from app.schemas.envelope import Envelope, envelope
 from app.services import applications as service
+from app.services.agent_telemetry import get_stage
 
 router = APIRouter(prefix="/applications", tags=["applications"])
 SessionDep = Annotated[AsyncSession, Depends(get_session)]
@@ -48,7 +50,7 @@ def get_adapter(application_id: UUID, user_id: CurrentUserId, session: SessionDe
             or app.operation_token != getattr(adapter, "operation_token", None)
             or not app.operation_expires_at or app.operation_expires_at <= utcnow()):
             raise AppError("SUBMISSION_NOT_APPROVED", "The approved application changed. Submission has been stopped.", 409)
-    adapter = AshbyAdapter(load_resume, authorize)
+    adapter = MultiATSAdapter(AshbyAdapter(load_resume, authorize, app_id=application_id), GreenhouseAdapter(load_resume, authorize))
     async def authorize_handoff(snapshot):
         app = await repo.owned(session, user_id, application_id)
         await session.refresh(app)
@@ -61,7 +63,7 @@ def get_adapter(application_id: UUID, user_id: CurrentUserId, session: SessionDe
     return adapter
 
 
-AdapterDep = Annotated[AshbyAdapter, Depends(get_adapter)]
+AdapterDep = Annotated[MultiATSAdapter, Depends(get_adapter)]
 
 
 @router.get("/{application_id}/capability", response_model=Envelope[ApplicationCapability])
@@ -100,6 +102,13 @@ async def summary(user_id: CurrentUserId, session: SessionDep):
 @router.get("/{application_id}", response_model=Envelope[ApplicationData])
 async def detail(application_id: UUID, user_id: CurrentUserId, session: SessionDep):
     return envelope(await service.detail(session, user_id, application_id))
+
+
+@router.get("/{application_id}/agent-status")
+async def agent_status(application_id: UUID, user_id: CurrentUserId, session: SessionDep):
+    """Non-PII live stage reported by the active browser agent."""
+    app = await repo.owned(session, user_id, application_id)
+    return envelope({"application_id": str(app.id), "status": app.status, "live": get_stage(app.id)})
 
 
 @router.get("/{application_id}/fields")

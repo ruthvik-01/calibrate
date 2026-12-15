@@ -10,6 +10,7 @@ from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 
 from app.core.errors import AppError
 from app.models.application import Application, ApplicationAnswer, ApplicationEvent, ApplicationField, IdempotencyRecord, SavedAnswer
+from app.models.job import Job
 from app.models.resume import Resume
 from app.core.time import utcnow
 
@@ -26,6 +27,8 @@ async def owned(session, user_id: UUID, application_id: UUID, *, lock=False) -> 
 
 async def list_owned(session, user_id, status, outcome, limit, offset):
     query = select(Application).where(Application.user_id == user_id)
+    if status in {"created", "needs_input", "ready_for_review", "automation_failed"}:
+        query = query.join(Job, Job.id == Application.job_id).where(Job.availability_status.notin_(("closed", "expired")))
     if status:
         query = query.where(Application.status == status)
     if outcome:
@@ -183,16 +186,26 @@ async def save_reusable_answers(session, user_id, answers):
 
 
 async def summary(session, user_id):
-    rows = (await session.execute(select(Application.status, Application.outcome, Application.created_at).where(Application.user_id == user_id))).all()
-    statuses = Counter(row.status for row in rows)
-    outcomes = Counter(row.outcome for row in rows)
-    counts = Counter(row.created_at.date().isoformat() for row in rows)
+    rows = (
+        await session.execute(
+            select(Application.status, Application.outcome, Application.created_at, Job.availability_status)
+            .join(Job, Job.id == Application.job_id)
+            .where(Application.user_id == user_id)
+        )
+    ).all()
+    active_rows = [
+        row for row in rows
+        if row.status in {"submitted", "cancelled"} or row.availability_status not in {"closed", "expired"}
+    ]
+    statuses = Counter(row.status for row in active_rows)
+    outcomes = Counter(row.outcome for row in active_rows)
+    counts = Counter(row.created_at.date().isoformat() for row in active_rows)
     today = utcnow().date()
     needs_attention = statuses["verification_failed"] + statuses["automation_failed"]
     return {
-        "total": len(rows), "interviews": outcomes["interview"], "offers": outcomes["offer"],
+        "total": len(active_rows), "interviews": outcomes["interview"], "offers": outcomes["offer"],
         "submitted": statuses["submitted"], "cancelled": statuses["cancelled"],
         "needs_attention": needs_attention,
-        "in_progress": len(rows) - statuses["submitted"] - statuses["cancelled"] - needs_attention,
+        "in_progress": len(active_rows) - statuses["submitted"] - statuses["cancelled"] - needs_attention,
         "days": [{"date": (day := today - timedelta(days=27 - i)).isoformat(), "count": counts[day.isoformat()]} for i in range(28)],
     }

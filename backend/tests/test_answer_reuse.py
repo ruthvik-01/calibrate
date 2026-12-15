@@ -254,3 +254,47 @@ async def test_required_form_consent_is_not_reused_for_another_application(clien
     data = (await client.post(f"/api/v1/applications/{created['id']}/start", headers=headers)).json()["data"]
     field = next(f for f in data["fields"] if f["field_key"] == "consent")
     assert field["value"] is None and not field["user_confirmed"]
+
+
+def test_name_employer_and_sponsorship_variants_map_and_dedupe():
+    from types import SimpleNamespace
+    from app.services.form_mapping import profile_value, question_key
+
+    assert intent("Preferred First Name", "text") == "first_name"
+    assert intent("Preferred Last Name", "text") == "last_name"
+    assert intent("Legal First and Last Name", "text") == "full_name"
+    assert intent("Current or Most Recent Employer", "text") == "current_employer"
+    assert intent("Will you now or in the future require employment visa sponsorship?", "select") == "sponsorship_required"
+
+    profile = SimpleNamespace(
+        full_name="Ruthvik Reddy",
+        experiences=[
+            SimpleNamespace(company="Older Corp", is_current=False),
+            SimpleNamespace(company="Turio Labs", is_current=True),
+        ],
+    )
+    assert profile_value(SimpleNamespace(normalized_intent="first_name", input_type="text", options=[]), profile, "a@b.com", None) == "Ruthvik"
+    assert profile_value(SimpleNamespace(normalized_intent="last_name", input_type="text", options=[]), profile, "a@b.com", None) == "Reddy"
+    assert profile_value(SimpleNamespace(normalized_intent="full_name", input_type="text", options=[]), profile, "a@b.com", None) == "Ruthvik Reddy"
+    assert profile_value(SimpleNamespace(normalized_intent="current_employer", input_type="text", options=[]), profile, "a@b.com", None) == "Turio Labs"
+
+    single = SimpleNamespace(full_name="Cher", experiences=[])
+    assert profile_value(SimpleNamespace(normalized_intent="last_name", input_type="text", options=[]), single, "a@b.com", None) is None
+
+    assert question_key(SimpleNamespace(label="Preferred First Name", input_type="text", options=[])) == question_key(
+        SimpleNamespace(label="First Name", input_type="text", options=[])
+    )
+    assert question_key(SimpleNamespace(label="Legal First and Last Name", input_type="text", options=[])) == question_key(
+        SimpleNamespace(label="Full Name", input_type="text", options=[])
+    )
+    opts = [{"value": "yes", "label": "Yes"}, {"value": "no", "label": "No"}]
+    assert question_key(SimpleNamespace(label="Will you now or in the future require employment visa sponsorship?", input_type="select", options=opts)) == question_key(
+        SimpleNamespace(label="Do you require visa sponsorship?", input_type="select", options=opts)
+    )
+
+
+def test_your_prefix_contact_and_resume_labels_map():
+    assert intent("Your Email Address", "email") == "email"
+    assert intent("Your Location", "text") == "location"
+    assert intent("Your LinkedIn Profile", "url") == "linkedin_url"
+    assert intent("Your Resume/CV", "file") == "resume"

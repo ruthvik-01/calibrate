@@ -20,7 +20,7 @@ const FLOW_STEPS: FlowStepItem[] = [
     index: "02",
     legend: "Matching",
     title: "Match against live roles",
-    body: "Compare your profile against the full job inventory using SBERT semantic signals, TF-IDF, or keyword scoring with transparent skill evidence.",
+    body: "Compare your profile against the full job inventory using SBERT semantic embeddings and structured skill evidence.",
   },
   {
     index: "03",
@@ -32,7 +32,7 @@ const FLOW_STEPS: FlowStepItem[] = [
     index: "04",
     legend: "Submit",
     title: "Approve before submission",
-    body: "Preparation never submits on its own. Confirm the unchanged review snapshot, then track interviews and outcomes in one place.",
+    body: "Preparation never submits on its own. Confirm the unchanged review snapshot, then track submitted applications in one place.",
   },
 ];
 

@@ -6,6 +6,7 @@ from types import SimpleNamespace
 from uuid import UUID
 
 from sqlalchemy import delete, select, text
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.profile import Profile
@@ -37,15 +38,28 @@ async def get_or_create(session: AsyncSession, user_id: UUID, *, lock: bool = Fa
     else:
         profile = await get_by_user_id(session, user_id)
     if profile is None:
-        profile = Profile(user_id=user_id)
-        session.add(profile)
-        await session.flush()
-        if not lock:
-            # A read path created the row, so nothing later in this request
-            # will commit it. Persist it here rather than making every caller
-            # carry a transaction. Locked callers are already in a write path
-            # and must keep their lock until they commit.
-            await session.commit()
+        if session.bind is not None and session.bind.dialect.name == "postgresql":
+            await session.execute(
+                pg_insert(Profile)
+                .values(user_id=user_id)
+                .on_conflict_do_nothing(index_elements=["user_id"])
+            )
+            if not lock:
+                await session.commit()
+            query = select(Profile).where(Profile.user_id == user_id).execution_options(populate_existing=True)
+            if lock:
+                query = query.with_for_update()
+            profile = await session.scalar(query)
+        else:
+            profile = Profile(user_id=user_id)
+            session.add(profile)
+            await session.flush()
+            if not lock:
+                # A read path created the row, so nothing later in this request
+                # will commit it. Persist it here rather than making every caller
+                # carry a transaction. Locked callers are already in a write path
+                # and must keep their lock until they commit.
+                await session.commit()
     return profile
 
 

@@ -24,6 +24,7 @@ from app.ml.scoring import digest
 from app.adapters.native_submission import FileProof, SubmissionPermit
 from app.adapters import ashby_hosted
 from app.adapters import hosted_submission
+from app.services.agent_telemetry import set_stage
 
 logger = logging.getLogger(__name__)
 
@@ -131,9 +132,10 @@ INSPECT_FORM = r"""() => {
 
 
 class AshbyAdapter:
-    def __init__(self, load_resume, authorize=None):
+    def __init__(self, load_resume, authorize=None, app_id=None):
         self.load_resume = load_resume
         self.authorize = authorize
+        self.app_id = app_id
 
     def check_url(self, url):
         if not get_settings().browser_automation_enabled:
@@ -167,6 +169,8 @@ class AshbyAdapter:
         context = None
         connection = None
         try:
+            host = urlparse(url).hostname
+            set_stage(self.app_id, "launching_browser", "Opening headless Chrome browser…", host=host)
             async with asyncio.timeout(settings.browser_timeout_seconds):
                 await browser.start()
                 playwright = await async_playwright().start()
@@ -206,10 +210,15 @@ class AshbyAdapter:
                                 # accepted form-state RPC. Keep it blocked; final
                                 # submission and file-upload permits stay strict.
                                 if permit and gate["approved"] and not (type(permit) is hosted_submission.JsonPermit and permit.consumed):
-                                    permit.rejected = True
+                                    if request.url == getattr(permit, "action", None):
+                                        permit.rejected = True
                                 allowed_post = False
                             if allowed_post:
-                                await route.fallback()
+                                override = getattr(permit, "post_data_override", None)
+                                if override is not None:
+                                    await route.continue_(post_data=override)
+                                else:
+                                    await route.fallback()
                             else:
                                 await route.abort()
                     elif gate["sealed"]:
@@ -229,7 +238,10 @@ class AshbyAdapter:
                     await websocket.close()
                 await context.route_web_socket("**/*", block_websocket)
                 ashby_hosted.bind_metadata(page, url)
-                await page.goto(url, wait_until="domcontentloaded")
+                set_stage(self.app_id, "opening_site", f"Opening {host} application page…", host=host)
+                response = await page.goto(url, wait_until="domcontentloaded")
+                if response is not None and response.status in (404, 410):
+                    raise AppError("JOB_UNAVAILABLE", "The employer has removed this posting. It has been hidden from active jobs.", 404)
                 yield page, gate
         except AppError:
             raise
@@ -252,6 +264,7 @@ class AshbyAdapter:
                     raise AppError("BROWSER_ACTION_FAILED", "Browser cleanup failed; no successful operation is claimed.", 503)
 
     async def schema(self, page):
+        set_stage(self.app_id, "reading_form", "Inspecting employer form fields & controls…", host=urlparse(page.url).hostname)
         buttons = asyncio.create_task(page.wait_for_function("""() => [...document.querySelectorAll('button,input[type="submit"]')].some(b =>
             (b.offsetWidth || b.offsetHeight) && /^(submit application|submit)$/i.test((b.innerText || b.value || '').trim()))"""))
         metadata = asyncio.create_task(page._turio_metadata_ready.wait()) if hasattr(page, "_turio_metadata_ready") else None

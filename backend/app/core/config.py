@@ -40,14 +40,12 @@ class Settings(BaseSettings):
     # Local copy of the Stapply job slice (DATASET.md section 1). Ingested by
     # `POST /api/v1/jobs/refresh` and by scripts/import_jobs.py.
     job_dataset_path: str = "data/ashby-jobs.csv"
+    ashby_companies_path: str = "data/stapply-ashby-companies-2026-09-15.csv"
+    live_ashby_sync_enabled: bool = False
     # Rows per commit during ingestion. Bounds memory on a large slice.
     job_ingest_batch_size: int = 1000
 
     ranking_config_path: str = str(Path(__file__).resolve().parents[1] / "ml" / "ranking.json")
-    model_cache_path: str = str(Path(__file__).resolve().parents[2] / ".model-cache")
-    model_local_files_only: bool = True
-    browser_automation_enabled: bool = False
-    
     # SBERT model configuration (TURIO-011)
     model_name: str = "all-MiniLM-L6-v2"
     model_revision: str = "main"
@@ -60,6 +58,7 @@ class Settings(BaseSettings):
     browser_timeout_seconds: int = 90
     worker_poll_seconds: float = Field(default=1.0, ge=0.05, le=60)
     worker_lease_seconds: int = Field(default=60, ge=15, le=3600)
+    expired_job_purge_interval_seconds: int = Field(default=86400, ge=60, le=604800)
     rate_limits_enabled: bool = True
     auth_ip_limit: int = Field(default=200, ge=1)
     auth_account_limit: int = Field(default=10, ge=1)

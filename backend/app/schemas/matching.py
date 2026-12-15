@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field
 
 from app.schemas.job import JobData
 
-MatchMethod = Literal["sbert", "keyword", "tfidf"]
+MatchMethod = Literal["sbert"]
 
 
 class MatchRequest(BaseModel):
