@@ -51,6 +51,7 @@ experiments/*
 graphify-out/
 .graphifyignore
 frontend inspo/
+docs/images/
 docs/evidence/**/*.png
 docs/evidence/*.xml
 docs/evidence/qa_audit_20261014/
