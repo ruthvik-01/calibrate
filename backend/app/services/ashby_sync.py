@@ -113,7 +113,7 @@ async def sync_live_ashby_jobs(
     """Collect live hosted Ashby jobs and remove dead or non-working postings."""
     settings = get_settings()
     if adapter is None:
-        adapter = AshbyAPIAdapter(companies_path=settings.ashby_companies_path)
+        adapter = AshbyAPIAdapter(companies_path=settings.ashby_companies_path, fetch_logos=True)
 
     records = await adapter.fetch()
     stats = dict(adapter.last_stats)

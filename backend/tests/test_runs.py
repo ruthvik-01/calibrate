@@ -97,6 +97,7 @@ async def test_atomic_claim_has_only_one_winner(client, factory):
 async def test_job_import_runs_and_reimport_is_a_noop(client, factory, tmp_path, monkeypatch):
     headers = await auth_headers(client)
     path = write_jobs_csv(tmp_path / "worker-jobs.csv", [job_row(), job_row(ats_id="worker-two")])
+    monkeypatch.setattr(get_settings(), "live_ashby_sync_enabled", False)
     monkeypatch.setattr(get_settings(), "job_dataset_path", str(path))
     first = (await enqueue(client, headers, kind="jobs_refresh")).json()["data"]
     assert await worker.run_once(factory, "first-process") == "succeeded"
@@ -249,7 +250,8 @@ async def test_worker_cli_process_reads_saved_queue_without_replaying_completed_
     run = (await enqueue(client, headers, kind="jobs_refresh")).json()["data"]
     path = write_jobs_csv(tmp_path / "process-fixture.csv", [job_row()])
     environment = {**os.environ, "DATABASE_URL": database_engine.url.render_as_string(hide_password=False),
-        "JOB_DATASET_PATH": str(path), "SECRET_KEY": "worker-process-fixture-only",
+        "JOB_DATASET_PATH": str(path), "LIVE_ASHBY_SYNC_ENABLED": "false",
+        "SECRET_KEY": "worker-process-fixture-only",
         "OBJECT_STORAGE_ENDPOINT": "http://storage.invalid", "OBJECT_STORAGE_BUCKET": "fixture",
         "OBJECT_STORAGE_ACCESS_KEY": "fixture", "OBJECT_STORAGE_SECRET_KEY": "fixture"}
     backend = Path(__file__).resolve().parents[1]
@@ -272,6 +274,7 @@ async def test_unchanged_import_keeps_heartbeat_responsive(client, session, fact
     headers = await auth_headers(client)
     path = write_jobs_csv(tmp_path / "slow-unchanged.csv", [job_row(ats_id=f"slow-{i}") for i in range(row_count)])
     await ingest_dataset(session, path=str(path))
+    monkeypatch.setattr(get_settings(), "live_ashby_sync_enabled", False)
     monkeypatch.setattr(get_settings(), "job_dataset_path", str(path))
     original = job_ingestion.normalize_row
 

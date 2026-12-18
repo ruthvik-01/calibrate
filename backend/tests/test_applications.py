@@ -530,7 +530,7 @@ async def test_approve_submit_stores_and_serves_filled_screenshot(client, flow):
     fake_adapter.submit = submit_with_png
     res_start = await client.post(f"/api/v1/applications/{app_id}/start", headers=headers)
     assert res_start.status_code == 200
-    field_id = res_start.json()["data"]["fields"][0]["id"]
+    field_id = next(f["id"] for f in res_start.json()["data"]["fields"] if f["field_key"] == "authorization")
     res_ans = await client.post(
         f"/api/v1/applications/{app_id}/answers",
         headers={**headers, "Idempotency-Key": "ans-snap"},

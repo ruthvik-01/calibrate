@@ -322,3 +322,48 @@ def test_upload_destination_is_restricted_to_verified_s3_urls():
     for url in ["http://fixture.s3.amazonaws.com/", "https://s3.amazonaws.com.evil.invalid/",
                 "https://user@fixture.s3.amazonaws.com/", "https://127.0.0.1/upload", "https://fixture.s3.amazonaws.com:8443/"]:
         assert not trusted_upload(url)
+
+
+def test_date_scalar_and_form_mapping_validation():
+    from app.adapters.hosted_submission import scalar_value
+    from app.services.form_mapping import validate_answer
+
+    assert scalar_value({"hosted_type": "Date"}, "2027-01-15") == "2027-01-15"
+    with pytest.raises(AppError):
+        scalar_value({"hosted_type": "Date"}, "not-a-date")
+
+    class DummyField:
+        input_type = "date"
+        normalized_intent = "custom"
+        options = []
+
+    assert validate_answer(DummyField(), "2027-01-15", None) == "2027-01-15"
+    with pytest.raises(AppError):
+        validate_answer(DummyField(), "15/01/2027", None)
+
+
+async def test_location_value_expands_common_state_and_country_abbreviations(monkeypatch):
+    from app.adapters import hosted_submission
+
+    suggestions_by_query = {
+        "San Francisco, CA": [{"name": "San Francisco, California, United States", "geoLocationPath": [{"providerLocationId": "usa/california/san_francisco"}]}],
+        "New York, NY": [{"name": "New York City, New York, United States", "geoLocationPath": [{"providerLocationId": "usa/new_york/new_york_city"}]}],
+        "London, UK": [
+            {"name": "London, Ontario, Canada", "geoLocationPath": [{"providerLocationId": "canada/ontario/london"}]},
+            {"name": "London, Greater London, England, United Kingdom", "geoLocationPath": [{"providerLocationId": "uk/england/london"}]},
+        ],
+        "Vijayawada, India": [{"name": "Vijayawada, Andhra Pradesh, India", "geoLocationPath": [{"providerLocationId": "india/andhra_pradesh/vijayawada"}]}],
+    }
+
+    async def fake_rpc(page, gate, authorize, op, variables):
+        assert op == "ApiAutocompleteGeoLocation"
+        return {"result": {"suggestions": suggestions_by_query[variables["text"]]}}
+
+    async def noop():
+        pass
+
+    monkeypatch.setattr(hosted_submission, "rpc", fake_rpc)
+    assert (await hosted_submission.location_value(None, None, noop, {}, "San Francisco, CA"))["providerLocationId"] == "usa/california/san_francisco"
+    assert (await hosted_submission.location_value(None, None, noop, {}, "New York, NY"))["providerLocationId"] == "usa/new_york/new_york_city"
+    assert (await hosted_submission.location_value(None, None, noop, {}, "London, UK"))["providerLocationId"] == "uk/england/london"
+    assert (await hosted_submission.location_value(None, None, noop, {}, "+ Vijayawada, India"))["providerLocationId"] == "india/andhra_pradesh/vijayawada"

@@ -29,7 +29,7 @@ export function QuickAnswerInput({
         name={`field-${field.field_key}`}
         aria-describedby={describedBy}
         disabled={disabled}
-        type={["email", "tel", "url", "number"].includes(field.input_type) ? field.input_type : "text"}
+        type={["email", "tel", "url", "number", "date"].includes(field.input_type) ? field.input_type : "text"}
         maxLength={10000}
         value={value}
         onChange={(e) => onChange(e.target.value)}

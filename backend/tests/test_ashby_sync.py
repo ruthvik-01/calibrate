@@ -191,3 +191,31 @@ async def test_sync_live_ashby_jobs_removes_dead_and_non_working_while_keeping_a
     assert by_ext["ashby:live-1"] == ""
     assert by_ext["ashby:new-2"] == ""
     assert by_ext["ashby:dead-with-app"] == "closed"
+
+
+@pytest.mark.asyncio
+async def test_ashby_api_adapter_fetches_company_logo_when_enabled():
+    from unittest.mock import AsyncMock, MagicMock
+    from app.adapters.job_sources.ashby_api import AshbyAPIAdapter
+
+    board_resp = MagicMock(status_code=200)
+    board_resp.json.return_value = {
+        "jobs": [{
+            "id": "job-1",
+            "title": "Engineer",
+            "isListed": True,
+            "jobUrl": "https://jobs.ashbyhq.com/0g/job-1",
+            "applyUrl": "https://jobs.ashbyhq.com/0g/job-1/application",
+        }]
+    }
+    html_resp = MagicMock(
+        status_code=200,
+        text='<script>window.__appData = {"organization":{"theme":{"logoSquareImageUrl":"https://cdn.example.com/0g.png"}}};</script>',
+    )
+    mock_client = AsyncMock()
+    mock_client.get.side_effect = [board_resp, html_resp]
+
+    adapter = AshbyAPIAdapter(orgs=[("0g", "0g Labs")], concurrency=1, fetch_logos=True)
+    status, recs = await adapter.fetch_board(mock_client, "0g", "0g Labs")
+    assert status == "ok" and len(recs) == 1
+    assert recs[0]["company_logo_url"] == "https://cdn.example.com/0g.png"

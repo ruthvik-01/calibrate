@@ -34,14 +34,18 @@ export function Applications({ initialOutcome = "" }: { initialOutcome?: string 
     if (!user) return;
     let active = true; setLoading(true); setError("");
     if (view === "req_fields" || view === "pending") {
-      Promise.all([
-        api<ApplicationPage>("/applications?limit=100&offset=0&status=needs_input"),
-        api<ApplicationPage>("/applications?limit=100&offset=0&status=ready_for_review"),
-      ])
-        .then(([needsInput, ready]) => {
+      api<ApplicationPage>("/applications?limit=100&offset=0")
+        .then(page => {
           if (!active) return;
-          const combined = [...ready.applications, ...needsInput.applications];
-          setData({ applications: combined, total: combined.length });
+          const visible = page.applications.filter(
+            app => !["submitted", "cancelled"].includes(app.status)
+              && (view !== "req_fields" || ["needs_input", "ready_for_review"].includes(app.status)),
+          );
+          visible.sort((a, b) => {
+            const rank = (s: string) => s === "ready_for_review" ? 0 : ["verification_failed", "automation_failed"].includes(s) ? 1 : s === "needs_input" ? 2 : 3;
+            return rank(a.status) - rank(b.status);
+          });
+          setData({ applications: visible, total: visible.length });
         })
         .catch(error => { if (active) setError(error.message); })
         .finally(() => { if (active) setLoading(false); });
@@ -126,7 +130,16 @@ export function Applications({ initialOutcome = "" }: { initialOutcome?: string 
               <ol className="app-list-rows">
                 {data.applications.filter(app => app.status !== "ready_for_review").map(app => {
                   const missingCount = app.missing_fields.length;
-                  const reasonText = `${missingCount} req field${missingCount === 1 ? "" : "s"} missing`;
+                  const reasonText = app.status === "verification_failed"
+                    ? "Verification uncertain — check employer"
+                    : app.status === "automation_failed"
+                      ? "Preparation failed — open to retry"
+                      : app.status === "created"
+                        ? "Not prepared yet"
+                        : ["preparing", "approved_for_submission", "submitting"].includes(app.status)
+                          ? "In progress"
+                          : `${missingCount} req field${missingCount === 1 ? "" : "s"} missing`;
+                  const rightMeta = app.status === "needs_input" ? `${missingCount} req` : app.status.replaceAll("_", " ");
                   return (
                     <li key={app.id} className="app-row">
                       <Link className="app-row-main" href={`/applications/${app.id}`}>
@@ -141,7 +154,7 @@ export function Applications({ initialOutcome = "" }: { initialOutcome?: string 
                       <div className="app-row-meta">
                         <Status value={app.status} />
                         <span className="app-row-outcome">
-                          {missingCount} req
+                          {rightMeta}
                         </span>
                         <Link className="app-row-arrow" aria-label={`Open ${app.job.title}`} href={`/applications/${app.id}`}>→</Link>
                       </div>

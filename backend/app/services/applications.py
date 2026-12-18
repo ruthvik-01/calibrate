@@ -626,24 +626,6 @@ async def approve(session, user_id, application_id, payload, request_key, adapte
     return result
 
 
-async def screenshot(session, storage, user_id, application_id) -> bytes:
-    app = await repo.owned(session, user_id, application_id)
-    events = await repo.events(session, app.id)
-    key = None
-    for event in reversed(events):
-        if event.event_type == "submitted" and isinstance(event.event_data, dict):
-            ev = event.event_data.get("evidence")
-            if isinstance(ev, dict) and isinstance(ev.get("filled_screenshot_key"), str):
-                key = ev["filled_screenshot_key"]
-                break
-    if not key:
-        raise AppError("NOT_FOUND", "No applied form snapshot is available for this application.", 404)
-    try:
-        return await storage.get(key)
-    except AppError as exc:
-        raise AppError("NOT_FOUND", "No applied form snapshot is available for this application.", 404) from exc
-
-
 async def handoff(session, user_id, application_id, payload, request_key, adapter):
     profile = await get_profile(session, user_id=user_id)
     await match_repo.lock_user(session, user_id)

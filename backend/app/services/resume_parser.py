@@ -557,7 +557,11 @@ def _extract_contact(header_lines: list[str], text: str) -> dict[str, str | None
         for line in header_lines
         for part in re.split(r"\s*[|•·#]\s*|\(cid:\d+\)", line)
     ]
-    location = next((segment for segment in segments if _looks_like_location(segment)), None)
+    location = next(
+        (re.sub(r"^[+•·\-*]\s+", "", segment).strip() for segment in segments
+         if _looks_like_location(re.sub(r"^[+•·\-*]\s+", "", segment).strip())),
+        None,
+    )
     if location is None:
         for segment in segments:
             loc_match = re.match(r"^(?:Location|Address)\s*:\s*([^\n|]{2,60})$", segment, re.I)

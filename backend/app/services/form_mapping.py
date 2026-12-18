@@ -1,6 +1,7 @@
 """Conservative, deterministic canonical mapping. Unknown facts remain questions."""
 
 import re
+from datetime import date
 from functools import lru_cache
 
 from pydantic import EmailStr, TypeAdapter, ValidationError
@@ -177,6 +178,11 @@ def validate_answer(field, value, resume_id):
             raise AppError("MISSING_REQUIRED_FIELD", "Choose yes or no for the checkbox.", 422)
     elif not isinstance(value, str):
         raise AppError("MISSING_REQUIRED_FIELD", "This field requires a text value.", 422)
+    if field.input_type == "date":
+        try:
+            return date.fromisoformat(value.strip()[:10]).isoformat()
+        except ValueError as exc:
+            raise AppError("MISSING_REQUIRED_FIELD", "Enter a valid date (YYYY-MM-DD).", 422) from exc
     if field.input_type == "select" and value not in [str(o["value"]) for o in field.options]:
         raise AppError("MISSING_REQUIRED_FIELD", "Choose an available option.", 422)
     if field.normalized_intent == "resume" and value != str(resume_id):

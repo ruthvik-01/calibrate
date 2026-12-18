@@ -10,6 +10,7 @@ import logging
 import math
 import re
 from dataclasses import dataclass
+from datetime import date
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -22,7 +23,36 @@ logger = logging.getLogger(__name__)
 
 QUERIES = json.loads(Path(__file__).with_name("ashby_mutations.json").read_text(encoding="utf-8"))
 TRANSPORT = "ashby-hosted-v2"
-SUPPORTED_TYPES = {"String", "LongText", "Email", "Phone", "Url", "Number", "Boolean", "ValueSelect", "Location", "File"}
+SUPPORTED_TYPES = {"String", "LongText", "Email", "Phone", "Url", "Number", "Boolean", "ValueSelect", "Location", "File", "Date"}
+
+_LOCATION_ABBREVS = {
+    "uk": {"united", "kingdom"},
+    "gb": {"united", "kingdom"},
+    "usa": {"united", "states"},
+    "us": {"united", "states"},
+    "uae": {"united", "arab", "emirates"},
+    "al": {"alabama"}, "ak": {"alaska"}, "az": {"arizona"}, "ar": {"arkansas"},
+    "ca": {"california", "canada"}, "co": {"colorado"}, "ct": {"connecticut"},
+    "de": {"delaware"}, "fl": {"florida"}, "ga": {"georgia"}, "hi": {"hawaii"},
+    "id": {"idaho"}, "il": {"illinois"}, "in": {"indiana"}, "ia": {"iowa"},
+    "ks": {"kansas"}, "ky": {"kentucky"}, "la": {"louisiana"}, "me": {"maine"},
+    "md": {"maryland"}, "ma": {"massachusetts"}, "mi": {"michigan"},
+    "mn": {"minnesota"}, "ms": {"mississippi"}, "mo": {"missouri"},
+    "mt": {"montana"}, "ne": {"nebraska"}, "nv": {"nevada"},
+    "nh": {"new", "hampshire"}, "nj": {"new", "jersey"}, "nm": {"new", "mexico"},
+    "ny": {"new", "york"}, "nc": {"north", "carolina"}, "nd": {"north", "dakota"},
+    "oh": {"ohio"}, "ok": {"oklahoma"}, "or": {"oregon"}, "pa": {"pennsylvania"},
+    "ri": {"rhode", "island"}, "sc": {"south", "carolina"}, "sd": {"south", "dakota"},
+    "tn": {"tennessee", "tamil", "nadu"}, "tx": {"texas"}, "ut": {"utah"},
+    "vt": {"vermont"}, "va": {"virginia"}, "wa": {"washington"},
+    "wv": {"west", "virginia"}, "wi": {"wisconsin"}, "wy": {"wyoming"},
+    "dc": {"district", "of", "columbia"},
+    "ap": {"andhra", "pradesh"}, "ka": {"karnataka"}, "kl": {"kerala"},
+    "mh": {"maharashtra"}, "dl": {"delhi"}, "ts": {"telangana"}, "tg": {"telangana"},
+    "up": {"uttar", "pradesh"}, "wb": {"west", "bengal"},
+    "on": {"ontario"}, "bc": {"british", "columbia"}, "qc": {"quebec"},
+    "nsw": {"new", "south", "wales"}, "vic": {"victoria"},
+}
 
 
 def unique_object(pairs):
@@ -204,14 +234,34 @@ async def rpc(page, gate, authorize, operation, variables):
 
 
 async def location_value(page, gate, authorize, field, value):
-    data = await rpc(page, gate, authorize, "ApiAutocompleteGeoLocation", {"text": value, "locationTypes": field.get("location_types")})
+    cleaned = re.sub(r"^[+•·\-*]+\s*", "", value or "").strip()
+    if not cleaned:
+        raise AppError("MISSING_REQUIRED_FIELD", "Your location has no unique employer match. Use a complete city, region and country, or continue manually.", 422)
+    data = await rpc(page, gate, authorize, "ApiAutocompleteGeoLocation", {"text": cleaned, "locationTypes": field.get("location_types")})
     suggestions = [s for s in data.get("result", {}).get("suggestions", []) if s.get("geoLocationPath")]
-    needle = value.casefold().strip()
+    needle = cleaned.casefold()
     words = set(re.findall(r"[a-z0-9]+", needle))
     exact = [s for s in suggestions if s.get("name", "").casefold().strip() == needle]
     prefix = [s for s in suggestions if needle and s.get("name", "").casefold().strip().startswith(needle + ",")]
     word_matches = [s for s in suggestions if words and words <= set(re.findall(r"[a-z0-9]+", s.get("name", "").casefold()))]
-    candidates = exact or prefix or word_matches
+
+    def expanded_match(suggestion_name: str) -> bool:
+        s_words = set(re.findall(r"[a-z0-9]+", suggestion_name.casefold()))
+        for token in words:
+            if token in s_words:
+                continue
+            exp = _LOCATION_ABBREVS.get(token)
+            if not exp or not (exp & s_words):
+                return False
+        return bool(words)
+
+    expanded_matches = [s for s in suggestions if expanded_match(s.get("name", ""))]
+    city = cleaned.split(",", 1)[0].strip().casefold()
+    city_prefix_matches = [
+        s for s in suggestions
+        if len(city) >= 2 and s.get("name", "").casefold().strip().startswith(city + ",") and expanded_match(s.get("name", ""))
+    ]
+    candidates = exact or prefix or word_matches or city_prefix_matches or expanded_matches
     if not candidates:
         raise AppError("MISSING_REQUIRED_FIELD", "Your location has no unique employer match. Use a complete city, region and country, or continue manually.", 422)
     selected = candidates[0]
@@ -262,6 +312,13 @@ def scalar_value(field, value):
             return number
         except (ValueError, TypeError):
             raise AppError("MISSING_REQUIRED_FIELD", "The employer requires a finite number.", 422) from None
+    if kind == "Date":
+        if not isinstance(value, str):
+            raise AppError("MISSING_REQUIRED_FIELD", "Enter a valid date (YYYY-MM-DD).", 422)
+        try:
+            return date.fromisoformat(value.strip()[:10]).isoformat()
+        except ValueError:
+            raise AppError("MISSING_REQUIRED_FIELD", "Enter a valid date (YYYY-MM-DD).", 422) from None
     if kind not in SUPPORTED_TYPES or not isinstance(value, str):
         raise AppError("UNSUPPORTED_APPLICATION", "This employer field requires manual completion.", 422)
     return value
@@ -419,7 +476,12 @@ async def submit(adapter, page, gate, url, snapshot):
         except (ValueError, TypeError, AttributeError):
             receipt.set_result(False)
 
+    def on_request_failed(request):
+        if (request == permit.request or request.url == permit.action) and not receipt.done():
+            receipt.set_result(False)
+
     page.on("response", receive)
+    page.on("requestfailed", on_request_failed)
     await authorize()
     filled_screenshot = await _capture_company_form_screenshot(
         page,
@@ -443,7 +505,12 @@ async def submit(adapter, page, gate, url, snapshot):
         except Exception:
             pass
         logger.warning("hosted_submit_timeout consumed=%s rejected=%s diag=%s", permit.consumed, permit.rejected, diag)
+        if diag.get("captchaChallengeVisible"):
+            raise AppError("SUBMISSION_VERIFICATION_FAILED", "Interactive CAPTCHA challenge blocked automatic submission. Continue manually via Open employer application.", 409) from None
         raise AppError("SUBMISSION_VERIFICATION_FAILED", "The employer did not confirm submission. CAPTCHA or another manual step may be required; check the employer before retrying.", 409) from None
+    finally:
+        page.remove_listener("response", receive)
+        page.remove_listener("requestfailed", on_request_failed)
     if not verified or not permit.consumed or permit.rejected:
         logger.warning("ashby_submit_final_check_failed verified=%s consumed=%s rejected=%s", verified, permit.consumed, permit.rejected)
         raise AppError("SUBMISSION_VERIFICATION_FAILED", "The employer rejected or did not confirm the application; automatic retry is disabled.", 409)

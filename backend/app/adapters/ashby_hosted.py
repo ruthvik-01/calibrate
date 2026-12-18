@@ -108,8 +108,10 @@ INSPECT_HOSTED = r"""metadata => {
       const fallbackKeyTitle = key ? key.replace(/^_systemfield_/, '').replace(/[_-]+/g, ' ').trim() : '';
       const title = [label?.textContent, field.title, field.humanReadablePath, control?.getAttribute('aria-label'), fallbackKeyTitle].map(v=>v?.trim()).find(Boolean) || '';
       if (!key || !title) return {error:'A hosted field has no stable identity or label.'};
-      let kind = 'manual', type = field.type === 'LongText' ? 'textarea' : 'text', options = [];
-      if (field.type === 'Boolean' && !field.isMany) {
+      let kind = 'manual', type = field.type === 'LongText' ? 'textarea' : field.type === 'Date' ? 'date' : 'text', options = [];
+      if (field.type === 'Date' && !field.isMany) {
+        kind = 'plain'; type = 'date';
+      } else if (field.type === 'Boolean' && !field.isMany) {
         kind = control && control.type === 'checkbox' ? 'boolean' : 'manual';
         type = 'select';
         options = [{value:'true',label:'Yes'},{value:'false',label:'No'}];
@@ -136,7 +138,7 @@ INSPECT_HOSTED = r"""metadata => {
       description.innerHTML = (entry.descriptionHtml || '').replace(/<[^>]*>/g,' ');
       const help = [description.value.trim(),control?.getAttribute('placeholder')?.trim()]
         .filter(v=>v && !/^(type here|enter text|your answer)[.\s…]*$/i.test(v));
-      const supported = !field.isMany && ['String','LongText','Email','Phone','Url','Number','Boolean','ValueSelect','Location','File'].includes(field.type)
+      const supported = !field.isMany && ['String','LongText','Email','Phone','Url','Number','Boolean','ValueSelect','Location','File','Date'].includes(field.type)
         || (!field.isMany && field.type === 'MultiValueSelect' && field.selectableValues?.length > 0);
       fields.push({field_key:key,name:key,label:title,input_type:type,required:!!entry.isRequired,
         source_locator:source,options,control_kind:kind,help_text:help.join(' ') || null,

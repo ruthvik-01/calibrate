@@ -87,10 +87,12 @@ class AshbyAPIAdapter(JobSourceAdapter):
         companies_path: str | Path = "data/stapply-ashby-companies-2026-09-15.csv",
         concurrency: int = 60,
         timeout: float = 12.0,
+        fetch_logos: bool = False,
     ) -> None:
         self.orgs = orgs if orgs is not None else load_ashby_orgs(companies_path)
         self.concurrency = max(1, int(concurrency))
         self.timeout = timeout
+        self.fetch_logos = fetch_logos
         self.last_stats: dict[str, int] = {
             "orgs_total": len(self.orgs),
             "orgs_ok": 0,
@@ -166,7 +168,7 @@ class AshbyAPIAdapter(JobSourceAdapter):
             return ("error", [])
         raw_jobs = [item for item in (payload.get("jobs") or []) if isinstance(item, dict)]
         records = [rec for item in raw_jobs if (rec := self._to_record(company, item)) is not None]
-        if records:
+        if records and self.fetch_logos:
             logo_url = await self.fetch_board_logo(client, slug)
             if logo_url:
                 for rec in records:

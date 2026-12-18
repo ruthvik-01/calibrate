@@ -260,7 +260,7 @@ class AshbyAdapter:
                     cleanup_errors.append(name)
             if cleanup_errors:
                 logger.warning("browser_cleanup_failed", extra={"extra_fields": {"resources": cleanup_errors}})
-                if not was_error:
+                if not was_error and "browser" in cleanup_errors:
                     raise AppError("BROWSER_ACTION_FAILED", "Browser cleanup failed; no successful operation is claimed.", 503)
 
     async def schema(self, page):
