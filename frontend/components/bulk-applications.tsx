@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useEffect, useState, type Dispatch, type SetStateAction } from "react";
 import { saveApplicationAnswers, type ApplicationAnswerInput } from "@/lib/api";
-import { automaticBlocker, BATCH_SIZE_PRESETS, estimateBulkSeconds, formatBulkDuration } from "@/lib/bulk";
+import { automaticBlocker, BATCH_SIZE_PRESETS, estimateBulkSeconds, followUpContext, formatBulkDuration } from "@/lib/bulk";
 import type { Application, Field, Job } from "@/lib/types";
 import { Empty, Notice, Status } from "./ui";
 import { Select } from "./select";
@@ -38,8 +38,8 @@ export function BulkApplications({
   const busy = externalBusy || run.running;
   const [bulkMode, setBulkMode] = useState<"review" | "automatic">("review");
   const [bulkApproved, setBulkApproved] = useState(false);
-  const [bulkAiConsent, setBulkAiConsent] = useState(false);
   const [sharedValues, setSharedValues] = useState<Record<string, Field["value"]>>({});
+  const [savingShared, setSavingShared] = useState(false);
 
   const selectedCount = Object.keys(selected).length;
   const isFocused = variant === "focused";
@@ -72,17 +72,9 @@ export function BulkApplications({
     const approval = automatic
       ? `Start automatic applications for these ${queue.length} selected jobs? I approve sending my current stored resume, profile and confirmed saved answers to eligible employers. Calibrate will prepare and submit them in this run. Missing answers, held jobs, unsupported forms and uncertain submissions remain pending. Approval expires after 15 minutes.`
       : `Allow Calibrate to inspect ${queue.length} employer application forms using your stored profile, resume and saved answers? Nothing will be submitted until you explicitly approve.`;
-    if (
-      !queue.length ||
-      !window.confirm(
-        `${approval} ${bulkAiConsent ? "The AI assistance service will receive employer field labels and options for this batch, not your profile values." : "AI assistance is off for this batch."}`,
-      )
-    )
-      return;
-    const aiConsent = bulkAiConsent;
-    setBulkAiConsent(false);
+    if (!queue.length || !window.confirm(approval)) return;
     setBulkApproved(false);
-    await run.prepare(queue, { automatic, aiConsent });
+    await run.prepare(queue, { automatic, aiConsent: false });
     onUpdated?.();
   }
 
@@ -222,6 +214,7 @@ export function BulkApplications({
   async function saveSharedAnswers() {
     setBulkApproved(false);
     run.setError("");
+    setSavingShared(true);
     try {
       const byApp = new Map<string, { application: Application; answers: ApplicationAnswerInput[] }>();
       for (const [key, question] of sharedQuestions) {
@@ -240,8 +233,20 @@ export function BulkApplications({
       run.setNotice("Answers saved across matching pending applications.");
     } catch (caught) {
       run.setError((caught as Error).message);
+    } finally {
+      setSavingShared(false);
     }
   }
+
+  const hasPendingSharedEdits = Array.from(sharedQuestions.keys()).some((key) => {
+    const value = sharedValues[key];
+    return (
+      value !== undefined &&
+      value !== null &&
+      (typeof value !== "string" || value.trim() !== "") &&
+      (!Array.isArray(value) || value.length > 0)
+    );
+  });
 
   const requiredFieldsSection = sharedQuestions.size > 0 && (
     <section className="panel detail-panel matte-surface" style={{ marginBottom: 24 }}>
@@ -255,10 +260,13 @@ export function BulkApplications({
         <span className="bulk-field-count">{sharedQuestions.size} remaining</span>
       </div>
       <div className="bulk-shared-grid">
-        {Array.from(sharedQuestions, ([key, { field, count }]) => (
+        {Array.from(sharedQuestions, ([key, { field, application, count }]) => {
+          const index = application.fields.findIndex((item) => item.id === field.id);
+          const context = followUpContext(application.fields, index);
+          return (
           <div key={key} className="bulk-shared-field">
             <div className="bulk-shared-field-head">
-              <span>{field.label} *</span>
+              <span>{context && <span className="bulk-field-context">{context}<br /></span>}{field.label} *</span>
               <span className="bulk-field-count">
                 {count} {count === 1 ? "app" : "apps"}
               </span>
@@ -283,10 +291,17 @@ export function BulkApplications({
             ) : field.input_type === "textarea" ? (
               <textarea
                 name={`shared-${field.field_key}`}
-                disabled={busy}
+                disabled={busy || savingShared}
                 maxLength={10000}
                 value={String(sharedValues[key] ?? "")}
-                onChange={(e) => setSharedValues((values) => ({ ...values, [key]: e.target.value }))}
+                onChange={(e) => {
+                  const nextVal = e.currentTarget.value;
+                  setSharedValues((values) => ({ ...values, [key]: nextVal }));
+                }}
+                onInput={(e) => {
+                  const nextVal = e.currentTarget.value;
+                  setSharedValues((values) => (values[key] === nextVal ? values : { ...values, [key]: nextVal }));
+                }}
               />
             ) : (
               <QuickAnswerInput
@@ -298,21 +313,17 @@ export function BulkApplications({
             )}
             {field.help_text && <span className="small muted">{field.help_text}</span>}
           </div>
-        ))}
+          );
+        })}
       </div>
       <button
         type="button"
         className="button primary small"
         style={{ marginTop: 16 }}
-        disabled={
-          busy ||
-          !Object.values(sharedValues).some(
-            (value) => value !== null && value !== "" && (!Array.isArray(value) || !!value.length),
-          )
-        }
+        disabled={busy || savingShared || !hasPendingSharedEdits}
         onClick={() => void saveSharedAnswers()}
       >
-        Save answers
+        {savingShared ? "Saving…" : "Save answers"}
       </button>
     </section>
   );
@@ -320,12 +331,7 @@ export function BulkApplications({
   const readyToSubmitSection = readyResults.length > 0 && (
     <section className="panel detail-panel matte-surface" style={{ marginBottom: 24 }}>
       <div className="bulk-section-head">
-        <div>
-          <h2 style={{ margin: 0, fontSize: 18 }}>Ready to submit</h2>
-          <p className="small muted" style={{ margin: "4px 0 0" }}>
-            All required fields are confirmed for these applications.
-          </p>
-        </div>
+        <h2 style={{ margin: 0, fontSize: 18 }}>Ready to submit</h2>
         <span className="bulk-field-count">{readyResults.length} ready</span>
       </div>
       <ol className={`bulk-result-list${run.running ? " bulk-active" : ""}`}>
@@ -467,18 +473,18 @@ export function BulkApplications({
 
         {sbertBatch && (
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap", paddingBottom: 12, marginBottom: 12, borderBottom: "1px solid var(--hairline)" }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-              <span className="small muted" style={{ fontWeight: 500 }}>Top SBERT batch:</span>
+            <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+              <span className="small muted">Top SBERT</span>
               {BATCH_SIZE_PRESETS.map((preset) => (
                 <button
                   key={preset}
                   type="button"
                   className={`button secondary small${sbertBatch.count === preset ? " is-active" : ""}`}
-                  style={{ minHeight: 32, padding: "4px 10px", fontSize: 12.5 }}
+                  style={{ minHeight: 30, padding: "3px 10px", fontSize: 12.5 }}
                   disabled={busy}
                   onClick={() => sbertBatch.onCountChange(preset)}
                 >
-                  {preset} ({formatBulkDuration(estimateBulkSeconds(preset, bulkMode))})
+                  {preset}
                 </button>
               ))}
               <input
@@ -490,8 +496,9 @@ export function BulkApplications({
                 value={sbertBatch.count}
                 disabled={busy}
                 onChange={(e) => sbertBatch.onCountChange(Math.max(1, Math.min(500, Number(e.target.value) || 1)))}
-                style={{ width: 72, minHeight: 32, padding: "4px 10px" }}
+                style={{ width: 64, minHeight: 30, padding: "3px 8px" }}
               />
+              <span className="small muted">{formatBulkDuration(estimateBulkSeconds(sbertBatch.count, bulkMode))}</span>
             </div>
             <button
               type="button"
@@ -499,7 +506,7 @@ export function BulkApplications({
               disabled={busy}
               onClick={() => sbertBatch.onSelect(sbertBatch.count)}
             >
-              Select top {sbertBatch.count} (SBERT)
+              Select top {sbertBatch.count}
             </button>
           </div>
         )}
@@ -577,18 +584,6 @@ export function BulkApplications({
           </div>
         </div>
 
-        <label className="bulk-consent-row">
-          <input
-            name="bulk_ai_consent"
-            type="checkbox"
-            checked={bulkAiConsent}
-            disabled={busy}
-            onChange={(e) => setBulkAiConsent(e.target.checked)}
-          />
-          <span>
-            Use AI for unfamiliar employer fields in this batch (field labels/options sent to the AI assistance service; profile values stay local).
-          </span>
-        </label>
         {bulkMode === "automatic" && selectedCount > 40 && (
           <p className="small muted" style={{ margin: "10px 0 0" }}>
             Tip: Automatic approval lasts 15 minutes (~40 jobs per batch). Batches of 10 or 20 finish within one approval window.

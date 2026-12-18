@@ -487,3 +487,122 @@ async def test_agent_status_returns_non_pii_live_stage_and_enforces_ownership(cl
         assert body["live"]["host"] == "jobs.ashbyhq.com"
     finally:
         clear_stage(app["id"])
+
+
+async def test_get_adapter_authorize_handles_concurrent_calls_without_missing_greenlet(client, session, storage, flow):
+    import asyncio
+    from datetime import timedelta
+    from uuid import UUID, uuid4
+    from app.api.v1.applications import get_adapter
+    from app.core.time import utcnow
+    from app.ml.scoring import digest
+    from app.models.application import Application
+
+    headers, app_data, _ = flow
+    me = (await client.get("/api/v1/auth/me", headers=headers)).json()["data"]
+    app_id = UUID(app_data["id"])
+    user_id = UUID(me["id"])
+    app_row = await session.get(Application, app_id)
+    snapshot = {"schema": {"version": "ashby-hosted-v1"}, "answers": {}}
+    op_token = uuid4()
+    app_row.status = "submitting"
+    app_row.profile_version = 2
+    app_row.review_token = digest(snapshot)
+    app_row.operation_token = op_token
+    app_row.operation_expires_at = utcnow() + timedelta(minutes=5)
+    await session.commit()
+
+    adapter = get_adapter(app_id, user_id, session, storage)
+    adapter.operation_token = op_token
+    # Concurrent calls must not race on session or trigger MissingGreenlet
+    await asyncio.gather(adapter.ashby.authorize(snapshot), adapter.ashby.authorize(snapshot))
+
+
+async def test_approve_submit_stores_and_serves_filled_screenshot(client, flow):
+    headers, app_data, fake_adapter = flow
+    other = await auth_headers(client, "other-screenshot@example.com")
+    app_id = app_data["id"]
+
+    fake_png = b"\x89PNG\r\n\x1a\n" + b"0" * 64
+    async def submit_with_png(url, snapshot):
+        return {"verified": True, "confirmation": "ok", "filled_screenshot_bytes": fake_png}
+
+    fake_adapter.submit = submit_with_png
+    res_start = await client.post(f"/api/v1/applications/{app_id}/start", headers=headers)
+    assert res_start.status_code == 200
+    field_id = res_start.json()["data"]["fields"][0]["id"]
+    res_ans = await client.post(
+        f"/api/v1/applications/{app_id}/answers",
+        headers={**headers, "Idempotency-Key": "ans-snap"},
+        json={"expected_revision": res_start.json()["data"]["revision"], "answers": [{"field_id": field_id, "value": "Ada", "user_confirmed": True, "save_for_reuse": False}]},
+    )
+    assert res_ans.status_code == 200
+    res_rev = await client.post(f"/api/v1/applications/{app_id}/review", headers=headers)
+    assert res_rev.status_code == 200
+    review_token = res_rev.json()["data"]["review_token"]
+    res_sub = await client.post(
+        f"/api/v1/applications/{app_id}/approve-submit",
+        headers={**headers, "Idempotency-Key": "sub-snap"},
+        json={"approved": True, "review_token": review_token},
+    )
+    assert res_sub.status_code == 200
+    body = res_sub.json()["data"]
+    assert body["status"] == "submitted"
+    assert body["has_filled_screenshot"] is True
+    assert "filled_screenshot_bytes" not in str(body["events"])
+
+    img = await client.get(f"/api/v1/applications/{app_id}/screenshot", headers=headers)
+    assert img.status_code == 200
+    assert img.headers["content-type"].startswith("image/png")
+    assert img.content == fake_png
+
+    denied = await client.get(f"/api/v1/applications/{app_id}/screenshot", headers=other)
+    assert denied.status_code == 404
+
+
+async def test_profile_saved_answers_lists_and_deletes_req_field_answers(client, flow):
+    headers, app_data, fake_adapter = flow
+    app_id = app_data["id"]
+
+    async def inspect_extra(url):
+        return {
+            "version": "ashby-hosted-v1",
+            "fields": [
+                {"field_key": "name", "label": "Full name", "input_type": "text", "required": True, "source_locator": "name", "options": []},
+                {"field_key": "visa", "label": "Do you require visa sponsorship?", "input_type": "select", "required": True, "source_locator": "visa", "options": [{"value": "true", "label": "Yes"}, {"value": "false", "label": "No"}]},
+                {"field_key": "why", "label": "Why this company?", "input_type": "textarea", "required": True, "source_locator": "why", "options": []},
+            ],
+        }
+
+    fake_adapter.inspect = inspect_extra
+    res_start = await client.post(f"/api/v1/applications/{app_id}/start", headers=headers)
+    assert res_start.status_code == 200
+    fields = {f["field_key"]: f for f in res_start.json()["data"]["fields"]}
+
+    res_ans = await client.post(
+        f"/api/v1/applications/{app_id}/answers",
+        headers={**headers, "Idempotency-Key": "save-extra-profile"},
+        json={
+            "expected_revision": res_start.json()["data"]["revision"],
+            "answers": [
+                {"field_id": fields["visa"]["id"], "value": "true", "user_confirmed": True, "save_for_reuse": True},
+                {"field_id": fields["why"]["id"], "value": "Strong distributed systems match.", "user_confirmed": True, "save_for_reuse": True},
+            ],
+        },
+    )
+    assert res_ans.status_code == 200
+
+    listed = await client.get("/api/v1/profiles/me/saved-answers", headers=headers)
+    assert listed.status_code == 200
+    items = listed.json()["data"]["answers"]
+    labels = {i["label"]: i for i in items}
+    assert "Do you require visa sponsorship?" in labels
+    assert labels["Do you require visa sponsorship?"]["display_value"] == "Yes"
+    assert labels["Why this company?"]["display_value"] == "Strong distributed systems match."
+    assert "Full name" not in labels
+
+    qkey = labels["Why this company?"]["question_key"]
+    deleted = await client.delete(f"/api/v1/profiles/me/saved-answers/{qkey}", headers=headers)
+    assert deleted.status_code == 200
+    after = (await client.get("/api/v1/profiles/me/saved-answers", headers=headers)).json()["data"]["answers"]
+    assert all(i["saved_for_reuse"] is False or i["question_key"] != qkey for i in after)

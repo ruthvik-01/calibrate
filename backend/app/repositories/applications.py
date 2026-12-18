@@ -42,7 +42,7 @@ async def fields(session, application_id):
     rows = (await session.execute(select(ApplicationField, ApplicationAnswer)
         .outerjoin(ApplicationAnswer, ApplicationAnswer.field_id == ApplicationField.id)
         .where(ApplicationField.application_id == application_id)
-        .order_by(ApplicationField.field_key))).all()
+        .order_by(ApplicationField.position.is_(None), ApplicationField.position, ApplicationField.field_key))).all()
     return rows
 
 
@@ -54,11 +54,12 @@ async def replace_fields(session, application_id, fields):
         insert = pg_insert if session.bind.dialect.name == "postgresql" else sqlite_insert
         columns = ("field_key", "label", "input_type", "required", "options", "source_locator", "normalized_intent")
         statement = insert(ApplicationField).values([
-            {"id": uuid4(), "application_id": application_id, **{key: getattr(field, key) for key in columns}}
-            for field in fields])
+            {"id": uuid4(), "application_id": application_id, "position": index,
+             **{key: getattr(field, key) for key in columns}}
+            for index, field in enumerate(fields)])
         statement = statement.on_conflict_do_update(
             index_elements=[ApplicationField.application_id, ApplicationField.field_key],
-            set_={key: getattr(statement.excluded, key) for key in columns if key != "field_key"})
+            set_={key: getattr(statement.excluded, key) for key in (*columns, "position") if key != "field_key"})
         rows = (await session.scalars(statement.returning(ApplicationField),
             execution_options={"populate_existing": True})).all()
         ids = {row.field_key: row.id for row in rows}
@@ -131,7 +132,7 @@ async def fields_by_application_ids(session, application_ids):
     rows = (await session.execute(select(ApplicationField, ApplicationAnswer)
         .outerjoin(ApplicationAnswer, ApplicationAnswer.field_id == ApplicationField.id)
         .where(ApplicationField.application_id.in_(application_ids))
-        .order_by(ApplicationField.application_id, ApplicationField.field_key))).all()
+        .order_by(ApplicationField.application_id, ApplicationField.position.is_(None), ApplicationField.position, ApplicationField.field_key))).all()
     grouped = {}
     for field, answer in rows:
         grouped.setdefault(field.application_id, []).append((field, answer))

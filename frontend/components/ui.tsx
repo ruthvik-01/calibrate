@@ -161,16 +161,22 @@ export function PageHeading({ eyebrow, title, children, action }: { eyebrow: str
 }
 export function Badge({ children }: { children: ReactNode }) { return <span className="badge">{children}</span>; }
 export function Status({ value }: { value: string }) { return <span className={`status status-${value}`}>{value.replaceAll("_", " ")}</span>; }
+function companyInitials(name: string) {
+  const words = name.trim().split(/\s+/).filter(Boolean);
+  if (!words.length) return "?";
+  if (words.length === 1) return words[0].slice(0, 2).toUpperCase();
+  return `${words[0][0]}${words[1][0]}`.toUpperCase();
+}
+
 export function CompanyLogo({ job }: { job: Job }) {
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
   const url = job.company_logo_url;
-  return <span className="company-icon" data-glass-skip="">{url?.startsWith("https://") && failedUrl !== url
-    ? <img src={url} alt={`${job.company} logo`} data-glass-skip="" referrerPolicy="no-referrer" style={{ width: "100%", height: "100%", objectFit: "contain", borderRadius: "inherit" }} onError={() => setFailedUrl(url)} />
-    : <svg aria-label="Company logo unavailable" role="img" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M5 21V3h14v18M3 21h18M9 21v-4h6v4M8 7h2m4 0h2M8 11h2m4 0h2" /></svg>}</span>;
+  return url?.startsWith("https://") && failedUrl !== url
+    ? <span className="company-icon has-logo" data-glass-skip=""><img src={url} alt={`${job.company} logo`} data-glass-skip="" referrerPolicy="no-referrer" loading="lazy" onError={() => setFailedUrl(url)} /></span>
+    : <span className="company-icon company-icon-monogram" data-glass-skip="" aria-label={`${job.company} monogram`}>{companyInitials(job.company)}</span>;
 }
 export function JobCard({ job, match, selection }: { job: Job; match?: Match; selection?: ReactNode }) {
-  return <article className="job-card panel matte-surface"><div className="job-card-top"><CompanyLogo job={job} /><div><p className="company-name">{job.company}</p><span className="muted small">{job.location || "Location not specified"}</span></div>{match && <span className="match-score">{Math.round(match.final_score * 100)}<small>/100</small></span>}</div>
-    {selection}
+  return <article className="job-card panel matte-surface"><div className="job-card-top"><CompanyLogo job={job} /><div className="job-card-company"><p className="company-name">{job.company}</p><span className="muted small">{job.location || "Location not specified"}</span></div>{(match || selection) && <div className="job-card-top-right">{match && <span className="match-score">{Math.round(match.final_score * 100)}<small>/100</small></span>}{selection}</div>}</div>
     <h3><Link href={`/jobs/${job.id}${match ? `?match=${match.id}` : ""}`}>{job.title}</Link></h3>
     <div className="chips">{job.required_skills.slice(0, 4).map(skill => <Badge key={skill}>{skill}</Badge>)}</div>
     {match && <p className="small muted">SBERT + structured signals</p>}

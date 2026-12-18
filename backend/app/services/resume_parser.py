@@ -16,28 +16,65 @@ from datetime import date
 from app.services.skills import normalize_skill as _normalize_skill
 
 SECTION_ALIASES: dict[str, set[str]] = {
-    "summary": {"summary", "profile", "objective", "about", "about me"},
+    "contact": {
+        "contact", "contact details", "contact info", "contact information",
+        "personal details", "links", "connect",
+    },
+    "summary": {
+        "summary", "profile", "objective", "about", "about me",
+        "professional summary", "career summary", "executive summary",
+        "career objective", "personal profile", "professional profile", "overview",
+    },
     "experience": {
         "experience",
         "work experience",
         "professional experience",
+        "relevant experience",
+        "industry experience",
         "employment",
         "employment history",
         "work history",
+        "career history",
+        "professional background",
+        "positions held",
         "internship", "internships", "internship experience",
+        "work & internship experience", "experience & internships", "work and internship experience",
     },
-    "education": {"education", "academics", "academic background", "qualifications"},
+    "education": {
+        "education", "academics", "academic background", "qualifications",
+        "educational background", "education & training", "academic qualifications",
+        "academic history", "education and qualifications",
+    },
     "skills": {
         "skills",
         "technical skills",
         "core competencies",
         "technologies",
         "technical proficiencies",
+        "skills & tools", "skills and tools",
+        "technical expertise", "core skills", "key skills",
+        "tools & technologies", "tools and technologies",
+        "programming languages", "tech stack", "competencies",
+        "skills & technologies", "skills and technologies",
     },
-    "projects": {"projects", "personal projects", "selected projects", "side projects",
-                 "academic projects", "technical projects", "key projects"},
-    "certifications": {"certifications", "certification", "certificates", "credentials", "licenses", "licenses and certifications"},
-    "achievements": {"achievements", "achievement", "awards", "honors", "honours", "awards and achievements"},
+    "projects": {
+        "projects", "personal projects", "selected projects", "side projects",
+        "academic projects", "technical projects", "key projects",
+        "notable projects", "open source", "open-source projects",
+        "software projects", "major projects", "project experience",
+    },
+    "certifications": {
+        "certifications", "certification", "certificates", "credentials",
+        "licenses", "licenses and certifications", "licenses & certifications",
+        "certifications & courses", "courses & certifications",
+        "training & certifications", "professional certifications", "courses",
+    },
+    "achievements": {
+        "achievements", "achievement", "awards", "honors", "honours",
+        "awards and achievements", "awards & honors", "honors & awards",
+        "honours & awards", "accomplishments", "key achievements",
+        "recognition", "honors and awards",
+    },
     "other": {"interests", "languages", "references", "publications"},
 }
 
@@ -49,7 +86,7 @@ _COMPACT_ALIAS_TO_SECTION = {"".join(alias.split()): section for alias, section 
 # A heading is a short line whose text is exactly one of the known aliases.
 _MAX_HEADING_LENGTH = 40
 
-_BULLET_PREFIX = re.compile(r"^\s*(?:[-•▪◦*·‣]|\d+[.)])\s*")
+_BULLET_PREFIX = re.compile(r"^\s*(?:[-•▪◦*·‣●○■□▸▹►▻➢➣➤❖✦★>]|\d+[.)])\s*")
 _SKILL_SEPARATORS = re.compile(r"\s*[,;|•·/]\s*|\s{2,}")
 
 _TITLE_KEYWORDS = frozenset(
@@ -58,13 +95,19 @@ _TITLE_KEYWORDS = frozenset(
         "consultant", "designer", "architect", "scientist", "lead", "director",
         "specialist", "associate", "administrator", "coordinator", "officer",
         "technician", "researcher", "founder", "president", "trainee",
+        "sre", "devops", "mlops", "swe", "sde", "mts", "fellow", "assistant",
+        "instructor", "mentor", "executive", "head", "vp", "cto", "ceo",
+        "co-founder", "cofounder", "partner", "staff", "principal",
+        "programmer", "qa", "tester", "scrum",
     }
 )
 _DEGREE_KEYWORDS = frozenset(
     {
-        "b.tech", "btech", "b.e", "be", "b.sc", "bsc", "bachelor", "bachelors",
-        "m.tech", "mtech", "m.sc", "msc", "master", "masters", "mba", "phd",
-        "doctorate", "diploma", "associate degree", "high school",
+        "b.tech", "btech", "b.e", "be", "b.sc", "bsc", "b.s", "bs", "b.a", "ba",
+        "b.com", "bcom", "bca", "bba", "b.eng", "bachelor", "bachelors",
+        "m.tech", "mtech", "m.sc", "msc", "m.s", "ms", "m.a", "ma", "m.e", "me",
+        "mca", "mba", "pgdm", "m.eng", "master", "masters", "phd", "doctorate",
+        "diploma", "associate degree", "high school", "higher secondary", "hsc", "ssc",
     }
 )
 _INSTITUTION_KEYWORDS = frozenset(
@@ -78,16 +121,17 @@ _MONTH_NUMBERS = {
     "october": 10, "nov": 11, "november": 11, "dec": 12, "december": 12,
 }
 _MONTH_YEAR = re.compile(
-    r"\b(" + "|".join(_MONTH_NUMBERS) + r")[a-z]*\.?,?\s+(\d{4})\b", re.IGNORECASE
+    r"\b(" + "|".join(_MONTH_NUMBERS) + r")[a-z]*\.?,?\s+(?:'(\d{2})|(\d{4}))\b", re.IGNORECASE
 )
-_NUMERIC_MONTH_YEAR = re.compile(r"\b(\d{1,2})/(\d{4})\b")
+_ISO_YEAR_MONTH = re.compile(r"\b((?:19|20)\d{2})-(0?[1-9]|1[0-2])\b")
+_NUMERIC_MONTH_YEAR = re.compile(r"\b(0?[1-9]|1[0-2])[./-]((?:19|20)\d{2})\b")
 _YEAR_ONLY = re.compile(r"\b((?:19|20)\d{2})\b")
-_PRESENT = re.compile(r"\b(present|current|now|ongoing)\b", re.IGNORECASE)
+_PRESENT = re.compile(r"\b(present|current|now|ongoing|till\s+date|to\s+date|to\s+present)\b", re.IGNORECASE)
 
 _EMAIL = re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+")
 _PHONE = re.compile(r"(?:\+?\d[\d\s().-]{7,}\d)")
 _URL = re.compile(r"https?://[^\s,;)]+|(?:www\.)[^\s,;)]+|(?<![\w@./-])(?:linkedin\.com/in|github\.com)/[^\s,;)]+", re.IGNORECASE)
-_BARE_URL = re.compile(r"(?<![\w@./-])(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+(?:com|me|dev|io|net|org|app|co|ai|in)\b(?:/[^\s,;)]+)?", re.I)
+_BARE_URL = re.compile(r"(?<![\w@./-])(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+(?:tech|xyz|site|online|edu|info|ca|de|uk|com|me|dev|io|net|org|app|co|ai|in)\b(?:/[^\s,;)]+)?", re.I)
 
 # Words that look like a name line but are not one.
 _NAME_STOPWORDS = frozenset({"resume", "curriculum vitae", "cv", "bio", "profile"})
@@ -141,7 +185,7 @@ class ParsedResume:
 
 
 def _normalize_heading(line: str) -> str:
-    return line.strip().rstrip(":").strip().lower()
+    return line.strip().strip("-–—|•▪●◆❖★_:").strip().lower()
 
 
 def _section_for(line: str) -> str | None:
@@ -186,7 +230,12 @@ def _dates_in(text: str) -> list[date]:
     """Every date the text states, in the order it states them."""
     found: list[tuple[int, date]] = []
     for match in _MONTH_YEAR.finditer(text):
-        parsed = _to_date(match.group(2), str(_MONTH_NUMBERS[match.group(1).lower()]))
+        yr = match.group(3) or ("20" + match.group(2) if int(match.group(2)) <= 50 else "19" + match.group(2))
+        parsed = _to_date(yr, str(_MONTH_NUMBERS[match.group(1).lower()]))
+        if parsed:
+            found.append((match.start(), parsed))
+    for match in _ISO_YEAR_MONTH.finditer(text):
+        parsed = _to_date(match.group(1), match.group(2))
         if parsed:
             found.append((match.start(), parsed))
     for match in _NUMERIC_MONTH_YEAR.finditer(text):
@@ -258,16 +307,13 @@ def _split_header_line(line: str) -> tuple[str | None, str | None]:
     """Return (title, company) when the line can be read unambiguously."""
     # Dates are removed but the separators between fields are kept: they are
     # what the split below depends on.
-    without_dates = re.sub(
-        r"\b(?:" + "|".join(_MONTH_NUMBERS) + r")[a-z]*\.?\s*(?:19|20)\d{2}\b",
-        " ",
-        line,
-        flags=re.IGNORECASE,
-    )
+    without_dates = _MONTH_YEAR.sub(" ", line)
+    without_dates = _ISO_YEAR_MONTH.sub(" ", without_dates)
+    without_dates = _NUMERIC_MONTH_YEAR.sub(" ", without_dates)
     without_dates = _PRESENT.sub(" ", without_dates)
     without_dates = re.sub(r"\b(?:19|20)\d{2}\b", " ", without_dates)
 
-    parts = [part.strip(" .-–—|\ufffd") for part in re.split(r"\s*[|–—\ufffd]\s*|\s+at\s+|\s+-\s+", without_dates)]
+    parts = [part.strip(" .-–—|\ufffd") for part in re.split(r"\s*[|–—\ufffd]\s*|\s+at\s+|\s+@\s+|\s+-\s+", without_dates)]
     parts = [part for part in parts if part]
     if len(parts) < 2:
         parts = [part.strip(" .-–—|\ufffd") for part in re.split(r"\s*,\s*", without_dates) if part.strip(" .-–—|\ufffd")]
@@ -333,7 +379,7 @@ def _parse_experiences(lines: list[str]) -> list[ParsedExperience]:
 
 def _parse_educations(lines: list[str]) -> list[ParsedEducation]:
     educations: list[ParsedEducation] = []
-    degree_header = re.compile(r"^(?:b\.?\s*(?:tech|sc|e)\b|m\.?\s*(?:tech|sc)\b|mba\b|ph\.?d\b|bachelor\w*\b|master\w*\b|doctorate\b|diploma\b|(?:senior\s+)?secondary\b|high school\b)", re.I)
+    degree_header = re.compile(r"^(?:b\.?\s*(?:tech|sc|e|a|com)\b|m\.?\s*(?:tech|sc|a|e)\b|b\.?\s*s\.?\b|m\.?\s*s\.?\b|bca\b|mca\b|bba\b|pgdm\b|mba\b|ph\.?d\b|bachelor\w*\b|master\w*\b|doctorate\b|diploma\b|(?:higher\s+|senior\s+)?secondary\b|high school\b|hsc\b|ssc\b|class\s+(?:xii|x)\b)", re.I)
     entries, current = [], []
     if any(degree_header.match(_strip_bullet(line)) for line in lines):
         has_degree = False
@@ -359,11 +405,12 @@ def _parse_educations(lines: list[str]) -> list[ParsedEducation]:
         degree_line = next((_strip_bullet(line) for line in block if degree_header.match(_strip_bullet(line))), _strip_bullet(block[0]))
 
         degree_line = _MONTH_YEAR.sub("", degree_line)
+        degree_line = _ISO_YEAR_MONTH.sub("", degree_line)
         degree_line = _NUMERIC_MONTH_YEAR.sub("", degree_line)
         degree_line = _YEAR_ONLY.sub("", degree_line).strip(" .-–—|")
         degree = next(
             (part.strip() for part in re.split(r"\s*[|,–—]\s*", degree_line)
-             if _DEGREE_KEYWORDS & set(re.findall(r"[a-z.]+", part.lower()))),
+             if _DEGREE_KEYWORDS & {t.rstrip(".") for t in re.findall(r"[a-z.]+", part.lower())}),
             None,
         )
         if degree:
@@ -376,6 +423,7 @@ def _parse_educations(lines: list[str]) -> list[ParsedEducation]:
             if _INSTITUTION_KEYWORDS & set(re.findall(r"[a-z]+", part.lower())) and not degree_header.match(part.strip())), None)
         if institution:
             institution = _MONTH_YEAR.sub("", institution)
+            institution = _ISO_YEAR_MONTH.sub("", institution)
             institution = _NUMERIC_MONTH_YEAR.sub("", institution)
             institution = _YEAR_ONLY.sub("", institution).strip(" .-–—|")
         field_match = re.search(r"\bin\s+([^|,]{2,100})", degree_line, re.I)
@@ -492,6 +540,11 @@ def _extract_contact(header_lines: list[str], text: str) -> dict[str, str | None
         username = short.group(1) if short else handle.group(1) if handle else None
         if username and username.casefold() not in {"in", "company", "jobs", "feed", "school", "learning"}:
             linkedin = "https://www.linkedin.com/in/" + username
+    github = next((url for url in urls if "github.com" in url.lower()), None)
+    if github is None:
+        gh_handle = re.search(r"^\s*GitHub\s*:\s*@?([\w-]+)\s*$", header, re.I | re.M)
+        if gh_handle:
+            github = "https://github.com/" + gh_handle.group(1)
     contact_source = re.sub(r"\(cid:\d+\)", "", _EMAIL.sub("", _URL.sub("", _BARE_URL.sub("", header))))
     phone_match = next((match for match in _PHONE.finditer(contact_source)
         if 8 <= len(re.sub(r"\D", "", match.group())) <= 15), None)
@@ -506,6 +559,14 @@ def _extract_contact(header_lines: list[str], text: str) -> dict[str, str | None
     ]
     location = next((segment for segment in segments if _looks_like_location(segment)), None)
     if location is None:
+        for segment in segments:
+            loc_match = re.match(r"^(?:Location|Address)\s*:\s*([^\n|]{2,60})$", segment, re.I)
+            if loc_match:
+                cand = loc_match.group(1).strip()
+                if not _EMAIL.search(cand) and not _URL.search(cand) and not re.search(r"\d", cand):
+                    location = cand
+                    break
+    if location is None:
         # Explicit marker supplied by some icon-font resumes, not a bare name.
         location = next((segment[1:].strip() for segment in segments if segment.startswith("+ ")
             and not re.search(r"\d|@|https?://", segment) and 1 < len(segment.split()) <= 6), None)
@@ -515,7 +576,7 @@ def _extract_contact(header_lines: list[str], text: str) -> dict[str, str | None
         "phone": phone_match.group(0).strip() if phone_match else None,
         "location": location,
         "linkedin_url": linkedin,
-        "github_url": next((url for url in urls if "github.com" in url.lower()), None),
+        "github_url": github,
         "portfolio_url": next(
             (
                 url
@@ -564,7 +625,7 @@ def _parse_supplemental(lines: list[str]) -> list[str]:
 
 def parse_resume(text: str, heading_sections: dict[int, str] | None = None) -> ParsedResume:
     sections = split_sections(text, heading_sections)
-    header_lines = sections.get("header", [])
+    header_lines = sections.get("header", []) + sections.get("contact", [])
     contact = _extract_contact(header_lines, text)
     skills = _parse_skills(sections.get("skills", []))
 

@@ -32,7 +32,7 @@ logger = logging.getLogger(__name__)
 
 # Bump when the parsing rules change. DATA_PIPELINE.md section 5 reprocesses on
 # a parser-version change even when the file bytes are identical.
-PARSER_VERSION = "rules-v6-heading-spacing"
+PARSER_VERSION = "rules-v7-universal-pdf"
 
 _SCALAR_FIELDS = ("full_name", "contact_email", "summary", "certifications", "achievements", "phone", "location", "linkedin_url", "github_url", "portfolio_url")
 

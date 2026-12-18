@@ -1,13 +1,18 @@
 """Profile reads and user-confirmed updates (API_SPEC.md section 3)."""
 
 import logging
+from uuid import UUID
 
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.models.application import SavedAnswer
 from app.models.profile import Profile
 from app.core.errors import AppError
+from app.repositories import applications as app_repo
 from app.repositories import profiles as profile_repo
 from app.repositories.profiles import ProfileEntities
+from app.services import form_mapping as mapping
 from app.schemas.profile import (
     EducationData,
     ExperienceData,
@@ -80,6 +85,67 @@ async def get_profile(session: AsyncSession, *, user_id) -> ProfileWithEntities:
     profile = await profile_repo.get_or_create(session, user_id)
     entities = await profile_repo.load_entities(session, user_id)
     return to_profile_data(profile, entities)
+
+
+_ESSENTIAL_INTENTS = frozenset({
+    "full_name", "first_name", "last_name", "email", "phone", "location",
+    "linkedin_url", "github_url", "portfolio_url", "resume",
+})
+
+
+def _format_answer_display(field, raw_value) -> str:
+    if isinstance(raw_value, bool):
+        return "Yes" if raw_value else "No"
+    if isinstance(raw_value, str):
+        low = raw_value.strip().lower()
+        if low == "true":
+            return "Yes"
+        if low == "false":
+            return "No"
+    options_map = {str(opt.get("value")): str(opt.get("label") or opt.get("value")) for opt in (field.options or []) if isinstance(opt, dict)}
+    if isinstance(raw_value, list):
+        return ", ".join(options_map.get(str(v), str(v)) for v in raw_value)
+    if raw_value is None:
+        return ""
+    return options_map.get(str(raw_value), str(raw_value))
+
+
+async def list_saved_answers(session: AsyncSession, *, user_id: UUID) -> list[dict]:
+    saved_rows = {
+        row.question_key: row
+        for row in (await session.execute(select(SavedAnswer).where(SavedAnswer.user_id == user_id))).scalars()
+    }
+    pairs = await app_repo.authored_answers(session, user_id, limit=500)
+    items: list[dict] = []
+    seen_keys: set[str] = set()
+    for field, answer in pairs:
+        if field.input_type == "file" or field.normalized_intent in _ESSENTIAL_INTENTS:
+            continue
+        qkey = mapping.question_key(field)
+        if qkey in seen_keys:
+            continue
+        seen_keys.add(qkey)
+        saved_row = saved_rows.get(qkey) or saved_rows.get(mapping.legacy_question_key(field))
+        effective_key = saved_row.question_key if saved_row is not None else qkey
+        val = saved_row.value if saved_row is not None else answer.value
+        if not mapping.has_value(val):
+            continue
+        items.append({
+            "question_key": effective_key,
+            "label": field.label,
+            "input_type": field.input_type,
+            "value": val,
+            "display_value": _format_answer_display(field, val),
+            "saved_for_reuse": saved_row is not None,
+        })
+    return items
+
+
+async def delete_saved_answer(session: AsyncSession, *, user_id: UUID, question_key: str) -> None:
+    await session.execute(
+        delete(SavedAnswer).where(SavedAnswer.user_id == user_id, SavedAnswer.question_key == question_key)
+    )
+    await session.commit()
 
 
 async def get_profile_version(session: AsyncSession, *, user_id) -> int:
@@ -169,3 +235,64 @@ async def update_profile(
         },
     )
     return to_profile_data(profile, entities)
+
+
+_ESSENTIAL_INTENTS = frozenset({
+    "full_name", "first_name", "last_name", "email", "phone", "location",
+    "linkedin_url", "github_url", "portfolio_url", "resume",
+})
+
+
+def _format_answer_display(field, raw_value) -> str:
+    if isinstance(raw_value, bool):
+        return "Yes" if raw_value else "No"
+    if isinstance(raw_value, str):
+        low = raw_value.strip().lower()
+        if low == "true":
+            return "Yes"
+        if low == "false":
+            return "No"
+    options_map = {str(opt.get("value")): str(opt.get("label") or opt.get("value")) for opt in (field.options or []) if isinstance(opt, dict)}
+    if isinstance(raw_value, list):
+        return ", ".join(options_map.get(str(v), str(v)) for v in raw_value)
+    if raw_value is None:
+        return ""
+    return options_map.get(str(raw_value), str(raw_value))
+
+
+async def list_saved_answers(session: AsyncSession, *, user_id: UUID) -> list[dict]:
+    saved_rows = {
+        row.question_key: row
+        for row in (await session.execute(select(SavedAnswer).where(SavedAnswer.user_id == user_id))).scalars()
+    }
+    pairs = await app_repo.authored_answers(session, user_id, limit=500)
+    items: list[dict] = []
+    seen_keys: set[str] = set()
+    for field, answer in pairs:
+        if field.input_type == "file" or field.normalized_intent in _ESSENTIAL_INTENTS:
+            continue
+        qkey = mapping.question_key(field)
+        if qkey in seen_keys:
+            continue
+        seen_keys.add(qkey)
+        saved_row = saved_rows.get(qkey) or saved_rows.get(mapping.legacy_question_key(field))
+        effective_key = saved_row.question_key if saved_row is not None else qkey
+        val = saved_row.value if saved_row is not None else answer.value
+        if not mapping.has_value(val):
+            continue
+        items.append({
+            "question_key": effective_key,
+            "label": field.label,
+            "input_type": field.input_type,
+            "value": val,
+            "display_value": _format_answer_display(field, val),
+            "saved_for_reuse": saved_row is not None,
+        })
+    return items
+
+
+async def delete_saved_answer(session: AsyncSession, *, user_id: UUID, question_key: str) -> None:
+    await session.execute(
+        delete(SavedAnswer).where(SavedAnswer.user_id == user_id, SavedAnswer.question_key == question_key)
+    )
+    await session.commit()

@@ -10,6 +10,14 @@ export type Profile = {
   skills: { name: string; normalized_name: string }[]; experiences: Experience[]; educations: Education[]; projects: Project[];
 };
 export type ResumeMeta = { id: string; checksum: string; original_filename: string };
+export type SavedAnswerItem = {
+  question_key: string;
+  label: string;
+  input_type: string;
+  value: unknown;
+  display_value: string;
+  saved_for_reuse: boolean;
+};
 export type ResumeSuggestions = {
   resume_id: string; resume_checksum: string; profile_version: number; model: string; provider?: string; status: string;
   overflow: number; unresolved: number;
@@ -27,6 +35,7 @@ export type Application = {
   resume_id: string | null; revision: number;
   profile_version?: number | null;
   manual_submission_required?: boolean;
+  has_filled_screenshot?: boolean;
   fields: Field[]; missing_fields: string[]; review_token: string | null; reviewed_at?: string | null; readiness_score: number;
   submission_method: string | null; submitted_at: string | null; created_at: string;
   events: { event_type: string; event_data: Record<string, unknown>; created_at: string }[];

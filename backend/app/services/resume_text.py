@@ -18,6 +18,17 @@ PDF_MIME_TYPE = "application/pdf"
 
 _HORIZONTAL_WHITESPACE = re.compile(r"[ \t   ]+")
 _EXCESS_BLANK_LINES = re.compile(r"\n{3,}")
+_ZERO_WIDTH_AND_SOFT = re.compile(r"[\u200b\u200c\u200d\ufeff\u00ad]")
+_PUA_ICON = re.compile(r"[\uf000-\uf8ff]+")
+_LIGATURES = str.maketrans({
+    "\ufb00": "ff",
+    "\ufb01": "fi",
+    "\ufb02": "fl",
+    "\ufb03": "ffi",
+    "\ufb04": "ffl",
+    "\ufb05": "st",
+    "\ufb06": "st",
+})
 
 
 def normalize_text(text: str) -> str:
@@ -26,6 +37,9 @@ def normalize_text(text: str) -> str:
     Every line gets stripped and runs of blank lines become a single separator,
     because the section detector keys off line position.
     """
+    text = text.translate(_LIGATURES)
+    text = _ZERO_WIDTH_AND_SOFT.sub("", text)
+    text = _PUA_ICON.sub(" ", text)
     text = text.replace("\r\n", "\n").replace("\r", "\n")
     text = _HORIZONTAL_WHITESPACE.sub(" ", text)
     lines = (line.strip() for line in text.split("\n"))
@@ -63,14 +77,24 @@ def extract_text(data: bytes, mime_type: str) -> str:
         with pdfplumber.open(io.BytesIO(data), password="") as document:
             for index, page in enumerate(reader.pages):
                 positioned = document.pages[index]
-                layout = positioned.crop(positioned.bbox).extract_text(layout=True, x_tolerance=1) if 0 < positioned.width <= 4000 and 0 < positioned.height <= 4000 else None
-                text = layout or page.extract_text() or ""
+                layout = None
+                if 0 < positioned.width <= 4000 and 0 < positioned.height <= 4000:
+                    try:
+                        layout = positioned.crop(positioned.bbox).extract_text(layout=True, x_tolerance=1)
+                    except Exception:
+                        layout = None
+                text = (layout if layout and layout.strip() else None) or page.extract_text() or ""
                 extracted_length = len(text)
                 total += extracted_length
                 if total > 200000:
                     raise AppError("INVALID_RESUME", "The extracted resume text is too large.", 413)
-                if layout and hasattr(positioned, "extract_words"):
-                    text = ordered_text(positioned, text)
+                if layout and layout.strip() and hasattr(positioned, "extract_words"):
+                    try:
+                        ordered = ordered_text(positioned, text)
+                        if ordered and ordered.strip():
+                            text = ordered
+                    except Exception:
+                        pass
                 if not text.strip():
                     raise AppError("INVALID_RESUME", "Every resume page must contain searchable text. Scanned pages need OCR; AI assistance cannot read images.", 415)
                 if index == 0:
@@ -91,8 +115,11 @@ def extract_text(data: bytes, mime_type: str) -> str:
                 if total > 200000:
                     raise AppError("INVALID_RESUME", "The extracted resume text is too large.", 413)
                 pages.append(text)
-                section_top = min((line["top"] for line in positioned.extract_text_lines()
-                    if _section_for(line["text"].strip())), default=positioned.height * 0.25) if index == 0 else 0
+                try:
+                    section_top = min((line["top"] for line in positioned.extract_text_lines()
+                        if _section_for(line["text"].strip())), default=positioned.height * 0.25) if index == 0 else 0
+                except Exception:
+                    section_top = positioned.height * 0.25 if index == 0 else 0
                 for reference in page.get("/Annots", []) if index == 0 and not page.get("/Rotate", 0) else []:
                     annotation = reference.get_object()
                     if not hasattr(annotation, "get"):
@@ -101,21 +128,45 @@ def extract_text(data: bytes, mime_type: str) -> str:
                     if len(rect) != 4:
                         continue
                     x0, y0, x1, y1 = (float(v) for v in rect)
-                    # Only first-page contact/header annotations. Employer or
-                    # project body links must never become a personal website.
-                    box = page.mediabox
-                    if not all(math.isfinite(v) for v in (x0,y0,x1,y1)) or not (
-                        float(box.left) <= x0 < x1 <= float(box.right)
-                        and float(box.bottom) + float(box.height) * 0.75 <= y0 < y1 <= float(box.top)
-                        and float(box.top) - y0 < section_top):
-                        continue
                     action = annotation.get("/A")
                     action = action.get_object() if hasattr(action, "get_object") else action
                     if not hasattr(action, "get"):
                         continue
-                    uri = str(action.get("/URI", ""))
+                    uri = str(action.get("/URI", "")).strip()
+                    if not uri:
+                        continue
+                    if uri.lower().startswith("mailto:"):
+                        email_addr = uri[7:].split("?")[0].strip()
+                        if email_addr and "@" in email_addr and len(email_addr) <= 255 and email_addr not in links and len(links) < 64:
+                            links.append(email_addr)
+                        continue
+                    if uri.lower().startswith("tel:"):
+                        phone_val = uri[4:].strip()
+                        if phone_val and len(phone_val) <= 40 and phone_val not in links and len(links) < 64:
+                            links.append(phone_val)
+                        continue
                     parts = urlparse(uri)
-                    if parts.scheme in {"http", "https"} and parts.hostname and not parts.username and not parts.password and len(uri) <= 2048 and uri not in links and len(links) < 64:
+                    if not (parts.scheme in {"http", "https"} and parts.hostname and not parts.username and not parts.password and len(uri) <= 2048):
+                        continue
+                    host = parts.hostname.lower()
+                    path_parts = [p for p in parts.path.split("/") if p]
+                    is_personal_profile = (
+                        ("linkedin.com" in host and len(path_parts) >= 2 and path_parts[0].lower() == "in")
+                        or (host in {"github.com", "www.github.com"} and len(path_parts) == 1)
+                    )
+                    # General portfolio/website links must sit in the top header;
+                    # explicit personal LinkedIn/GitHub profile links may sit in
+                    # left/right sidebars anywhere on page 1.
+                    box = page.mediabox
+                    in_top_header = (
+                        all(math.isfinite(v) for v in (x0, y0, x1, y1))
+                        and float(box.left) <= x0 < x1 <= float(box.right)
+                        and float(box.bottom) + float(box.height) * 0.75 <= y0 < y1 <= float(box.top)
+                        and float(box.top) - y0 < section_top
+                    )
+                    if not (in_top_header or is_personal_profile):
+                        continue
+                    if uri not in links and len(links) < 64:
                         links.append(uri)
         # Copy embedded HTTP links, never construct URLs from visible handles.
         total += sum(len(link) + 1 for link in links)

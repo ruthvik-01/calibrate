@@ -246,3 +246,97 @@ async def test_image_only_pdf_does_not_erase_existing_profile(client, make_pdf):
     assert "searchable" in response.json()["error"]["message"].casefold()
     after = (await client.get("/api/v1/profiles/me", headers=headers)).json()["data"]
     assert after["full_name"] == before["full_name"] and after["version"] == before["version"]
+
+
+def test_ligatures_pua_icons_and_decorated_headings_extract_cleanly():
+    raw = (
+        "Ada\u200b Lovelace\n"
+        "\uf0e0 ada@example.com | \uf095 +1 555-234-5678 | Location: London\n"
+        "GitHub: @adalovelace\n"
+        "ruthvik.tech\n"
+        "— TECHNICAL EXPERTISE —\n"
+        "▸ Python, FastAPI, CI/CD, ﬂask, ﬁnancial modeling\n"
+        "— CAREER HISTORY —\n"
+        "Staff SRE @ Acme Cloud | 2022-03 – Jan '25\n"
+        "★ Built ﬁrst-class ﬂeet automation.\n"
+        "— EDUCATIONAL BACKGROUND —\n"
+        "B.S. in Computer Science | Oxford University | 05.2020\n"
+    )
+    from app.services.resume_text import normalize_text
+    parsed = parse_resume(normalize_text(raw))
+    assert parsed.full_name == "Ada Lovelace"
+    assert parsed.contact_email == "ada@example.com"
+    assert parsed.phone == "+1 555-234-5678"
+    assert parsed.location == "London"
+    assert parsed.github_url == "https://github.com/adalovelace"
+    assert parsed.portfolio_url == "https://ruthvik.tech"
+    assert any("flask" in s.lower() for s in parsed.skills)
+    assert any("financial" in s.lower() for s in parsed.skills)
+    assert len(parsed.experiences) == 1
+    assert parsed.experiences[0].title == "Staff SRE"
+    assert parsed.experiences[0].company == "Acme Cloud"
+    assert str(parsed.experiences[0].start_date) == "2022-03-01"
+    assert str(parsed.experiences[0].end_date) == "2025-01-01"
+    assert len(parsed.educations) == 1
+    assert parsed.educations[0].degree == "B.S."
+    assert parsed.educations[0].field == "Computer Science"
+    assert str(parsed.educations[0].end_date) == "2020-05-01"
+
+
+def test_sidebar_contact_section_and_lower_page_personal_annotations(make_pdf):
+    from pypdf.generic import ArrayObject, DictionaryObject, NumberObject, TextStringObject
+
+    page = PdfReader(io.BytesIO(make_pdf("Synthetic Candidate"))).pages[0]
+    entries = [
+        (40, 750, "Synthetic Candidate"),
+        (40, 500, "CONTACT"),
+        (40, 480, "Bengaluru, India"),
+        (260, 710, "EXPERIENCE"),
+        (260, 690, "SWE | Beta Corp | 2021 - Present"),
+        (260, 670, "- Built backend services."),
+    ]
+    stream = DecodedStreamObject()
+    stream.set_data("\n".join(f"BT /F1 9 Tf {x} {y} Td ({text}) Tj ET" for x, y, text in entries).encode())
+    page[NameObject("/Contents")] = stream
+
+    def link_annot(x0, y0, x1, y1, uri):
+        return DictionaryObject({
+            NameObject("/Type"): NameObject("/Annot"),
+            NameObject("/Subtype"): NameObject("/Link"),
+            NameObject("/Rect"): ArrayObject([NumberObject(x0), NumberObject(y0), NumberObject(x1), NumberObject(y1)]),
+            NameObject("/A"): DictionaryObject({
+                NameObject("/S"): NameObject("/URI"),
+                NameObject("/URI"): TextStringObject(uri),
+            }),
+        })
+
+    # Lower-half sidebar personal LinkedIn/GitHub + mailto links should extract,
+    # while lower-half employer/repo link must NOT become portfolio_url.
+    page[NameObject("/Annots")] = ArrayObject([
+        link_annot(40, 440, 180, 455, "https://www.linkedin.com/in/synthetic-user"),
+        link_annot(40, 420, 180, 435, "https://github.com/synthetic-user"),
+        link_annot(40, 400, 180, 415, "mailto:synthetic@example.com"),
+        link_annot(260, 300, 400, 315, "https://github.com/beta-corp/internal-repo"),
+    ])
+    writer = PdfWriter()
+    writer.add_page(page)
+    out = io.BytesIO()
+    writer.write(out)
+
+    parsed = parse_resume(extract_text(out.getvalue(), "application/pdf"))
+    assert parsed.location == "Bengaluru, India"
+    assert parsed.contact_email == "synthetic@example.com"
+    assert parsed.linkedin_url == "https://www.linkedin.com/in/synthetic-user"
+    assert parsed.github_url == "https://github.com/synthetic-user"
+    assert parsed.portfolio_url is None
+
+
+def test_pdfplumber_page_failure_falls_back_to_pypdf(monkeypatch, make_pdf):
+    import pdfplumber.page
+    data = make_pdf("Fallback Candidate\nfallback@example.com\nSKILLS\nPython, SQL")
+    monkeypatch.setattr(pdfplumber.page.Page, "crop", lambda self, bbox: (_ for _ in ()).throw(RuntimeError("malformed bbox")))
+    extracted = extract_text(data, "application/pdf")
+    parsed = parse_resume(extracted)
+    assert parsed.full_name == "Fallback Candidate"
+    assert parsed.contact_email == "fallback@example.com"
+    assert parsed.skills == ["Python", "SQL"]

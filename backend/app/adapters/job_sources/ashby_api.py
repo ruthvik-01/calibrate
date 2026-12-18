@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import csv
 import html
+import json
 import re
 from pathlib import Path
 from typing import Any
@@ -17,6 +18,30 @@ from app.adapters.job_sources.base import JobSourceAdapter
 _ASHBY_HOST = "jobs.ashbyhq.com"
 _TAG_RE = re.compile(r"<[^>]+>")
 _SPACE_RE = re.compile(r"\s+")
+_APP_DATA_RE = re.compile(r"window\.__appData\s*=\s*(\{.*?\});", re.DOTALL)
+
+
+def extract_ashby_logo(html_text: str) -> str | None:
+    """Extract a company logo URL from a hosted Ashby job board page."""
+    match = _APP_DATA_RE.search(html_text)
+    if not match:
+        return None
+    try:
+        data = json.loads(match.group(1))
+    except (ValueError, TypeError):
+        return None
+    org = data.get("organization") or {}
+    theme = org.get("theme") or {}
+    for key in ("logoSquareImageUrl", "logoWordmarkImageUrl"):
+        candidate = theme.get(key)
+        if isinstance(candidate, str) and candidate.strip().startswith("https://"):
+            return candidate.strip()
+    website = org.get("publicWebsite")
+    if isinstance(website, str) and website.strip():
+        parsed = urlparse(website.strip())
+        if parsed.scheme in {"http", "https"} and parsed.hostname:
+            return f"https://www.google.com/s2/favicons?domain={parsed.hostname}&sz=128"
+    return None
 
 
 def _strip_html(raw: str | None) -> str:
@@ -74,7 +99,12 @@ class AshbyAPIAdapter(JobSourceAdapter):
             "jobs_fetched": 0,
         }
 
-    def _to_record(self, company: str, job: dict[str, Any]) -> dict[str, Any] | None:
+    def _to_record(
+        self,
+        company: str,
+        job: dict[str, Any],
+        logo_url: str | None = None,
+    ) -> dict[str, Any] | None:
         if job.get("isListed") is False:
             return None
         job_id = str(job.get("id") or "").strip()
@@ -90,7 +120,7 @@ class AshbyAPIAdapter(JobSourceAdapter):
         comp = job.get("compensation") or {}
         salary_summary = comp.get("compensationTierSummary") or comp.get("scrapeableCompensationSalarySummary")
         description = (job.get("descriptionPlain") or "").strip() or _strip_html(job.get("descriptionHtml"))
-        return {
+        record: dict[str, Any] = {
             "ats_type": "ashby",
             "ats_id": job_id,
             "title": title,
@@ -107,6 +137,18 @@ class AshbyAPIAdapter(JobSourceAdapter):
             "description": description or f"{title} at {company}",
             "raw": job,
         }
+        if logo_url:
+            record["company_logo_url"] = logo_url
+        return record
+
+    async def fetch_board_logo(self, client: httpx.AsyncClient, slug: str) -> str | None:
+        try:
+            resp = await client.get(f"https://{_ASHBY_HOST}/{slug}")
+        except httpx.HTTPError:
+            return None
+        if resp.status_code != 200:
+            return None
+        return extract_ashby_logo(resp.text)
 
     async def fetch_board(self, client: httpx.AsyncClient, slug: str, company: str) -> tuple[str, list[dict[str, Any]]]:
         url = f"{self.base_url}/job-board/{slug}"
@@ -122,11 +164,13 @@ class AshbyAPIAdapter(JobSourceAdapter):
             payload = resp.json()
         except ValueError:
             return ("error", [])
-        records = [
-            rec
-            for item in (payload.get("jobs") or [])
-            if isinstance(item, dict) and (rec := self._to_record(company, item)) is not None
-        ]
+        raw_jobs = [item for item in (payload.get("jobs") or []) if isinstance(item, dict)]
+        records = [rec for item in raw_jobs if (rec := self._to_record(company, item)) is not None]
+        if records:
+            logo_url = await self.fetch_board_logo(client, slug)
+            if logo_url:
+                for rec in records:
+                    rec["company_logo_url"] = logo_url
         return ("ok", records)
 
     async def fetch(self) -> list[dict[str, Any]]:

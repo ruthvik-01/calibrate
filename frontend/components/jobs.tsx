@@ -98,7 +98,27 @@ export function Jobs({ initialTab = "all" }: { initialTab?: "all" | "matches" })
     }
   }
   function jobSelection(job: Job) {
-    return <label className="check-label small"><input name={`select-job-${job.id}`} type="checkbox" aria-label={`Select ${job.title} at ${job.company}`} checked={!!selected[job.id]} disabled={busy} onChange={e => { setSelected(values => { const next = { ...values }; if (e.target.checked) next[job.id] = job; else delete next[job.id]; return next; }); }} />Select for bulk application</label>;
+    const isSelected = !!selected[job.id];
+    return (
+      <label className={`job-card-select${isSelected ? " is-selected" : ""}`}>
+        <input
+          name={`select-job-${job.id}`}
+          type="checkbox"
+          aria-label={`Select ${job.title} at ${job.company}`}
+          checked={isSelected}
+          disabled={busy}
+          onChange={e => {
+            setSelected(values => {
+              const next = { ...values };
+              if (e.target.checked) next[job.id] = job;
+              else delete next[job.id];
+              return next;
+            });
+          }}
+        />
+        <span>{isSelected ? "Selected" : "Select"}</span>
+      </label>
+    );
   }
   const visibleJobs = tab === "all" ? jobs?.jobs ?? [] : matches?.matches.map(match => match.job) ?? [];
   const searchLayers = useMemo<GlassSearchLayer[]>(() => [

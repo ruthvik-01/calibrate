@@ -108,6 +108,7 @@ class ApplicationData(BaseModel):
     operation_kind: str | None = None
     operation_expires_at: datetime | None = None
     manual_submission_required: bool = False
+    has_filled_screenshot: bool = False
 
 
 class ApplicationPage(BaseModel):

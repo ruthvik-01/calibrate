@@ -110,6 +110,15 @@ async function proxy(request: NextRequest, context: { params: Promise<{ path: st
       tokens = await refresh(refreshToken);
       if (tokens) { access = tokens.access_token; result = await upstream(); }
     }
+    const contentType = result.headers.get("content-type") || "";
+    if (!contentType.includes("application/json")) {
+      const headers = new Headers({ "Cache-Control": "no-store" });
+      if (contentType) headers.set("Content-Type", contentType);
+      const binary = new NextResponse(await result.arrayBuffer(), { status: result.status, headers });
+      if (tokens) setTokens(binary, tokens, secure);
+      if (result.status === 401) clearTokens(binary);
+      return binary;
+    }
     const payload = await result.json();
     if (login && result.ok) { tokens = payload.data.token; delete payload.data.token; }
     const response = NextResponse.json(payload, { status: result.status, headers: { "Cache-Control": "no-store" } });

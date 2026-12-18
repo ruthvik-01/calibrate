@@ -2,9 +2,10 @@
 
 from typing import Annotated
 from uuid import UUID
+import asyncio
 import hashlib
 
-from fastapi import APIRouter, Depends, Header, Query
+from fastapi import APIRouter, Depends, Header, Query, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 
@@ -16,6 +17,7 @@ from app.core.errors import AppError
 from app.core.time import utcnow
 from app.repositories import applications as repo
 from app.repositories import jobs as job_repo
+from app.models.application import Application
 from app.models.job import Job
 from app.models.profile import Profile
 from app.ml.scoring import digest
@@ -38,27 +40,53 @@ def get_adapter(application_id: UUID, user_id: CurrentUserId, session: SessionDe
         if hashlib.sha256(data).hexdigest() != row.checksum:
             raise AppError("OBJECT_STORAGE_UNAVAILABLE", "The stored resume failed its integrity check.", 503)
         return row.original_filename, data
+    auth_lock = asyncio.Lock()
     async def authorize(snapshot):
-        # Refresh persisted state, not a stale identity-map object.
-        app = await repo.owned(session, user_id, application_id)
-        await session.refresh(app)
-        version = await session.scalar(select(Profile.version).where(Profile.user_id == user_id))
-        active_job = await session.scalar(select(Job.id).where(Job.id == app.job_id, job_repo.eligible()))
-        if active_job is None:
-            raise AppError("JOB_UNAVAILABLE", "This posting is no longer accepting applications.", 404)
-        if (app.status != "submitting" or app.review_token != digest(snapshot) or app.profile_version != version
-            or app.operation_token != getattr(adapter, "operation_token", None)
-            or not app.operation_expires_at or app.operation_expires_at <= utcnow()):
-            raise AppError("SUBMISSION_NOT_APPROVED", "The approved application changed. Submission has been stopped.", 409)
+        # Query plain columns under an async lock so concurrent route callbacks
+        # never trigger lazy attribute loads on an expired ORM instance.
+        async with auth_lock:
+            row = (await session.execute(
+                select(
+                    Application.status,
+                    Application.review_token,
+                    Application.profile_version,
+                    Application.operation_token,
+                    Application.operation_expires_at,
+                    Application.job_id,
+                ).where(Application.id == application_id, Application.user_id == user_id)
+            )).one_or_none()
+            if row is None:
+                raise AppError("NOT_FOUND", "No application with that id.", 404)
+            status, review_token, profile_version, op_token, op_expires_at, job_id = row
+            version = await session.scalar(select(Profile.version).where(Profile.user_id == user_id))
+            active_job = await session.scalar(select(Job.id).where(Job.id == job_id, job_repo.eligible()))
+            if active_job is None:
+                raise AppError("JOB_UNAVAILABLE", "This posting is no longer accepting applications.", 404)
+            if (status != "submitting" or review_token != digest(snapshot) or profile_version != version
+                or op_token != getattr(adapter, "operation_token", None)
+                or not op_expires_at or op_expires_at <= utcnow()):
+                raise AppError("SUBMISSION_NOT_APPROVED", "The approved application changed. Submission has been stopped.", 409)
     adapter = MultiATSAdapter(AshbyAdapter(load_resume, authorize, app_id=application_id), GreenhouseAdapter(load_resume, authorize))
     async def authorize_handoff(snapshot):
-        app = await repo.owned(session, user_id, application_id)
-        await session.refresh(app)
-        version = await session.scalar(select(Profile.version).where(Profile.user_id == user_id))
-        if (app.status != "preparing" or app.operation_kind != "handoff" or app.review_token != digest(snapshot)
-            or app.profile_version != version or app.operation_token != adapter.operation_token
-            or not app.operation_expires_at or app.operation_expires_at <= utcnow()):
-            raise AppError("SUBMISSION_NOT_APPROVED", "The approved handoff changed. Browser filling has been stopped.", 409)
+        async with auth_lock:
+            row = (await session.execute(
+                select(
+                    Application.status,
+                    Application.operation_kind,
+                    Application.review_token,
+                    Application.profile_version,
+                    Application.operation_token,
+                    Application.operation_expires_at,
+                ).where(Application.id == application_id, Application.user_id == user_id)
+            )).one_or_none()
+            if row is None:
+                raise AppError("NOT_FOUND", "No application with that id.", 404)
+            status, operation_kind, review_token, profile_version, op_token, op_expires_at = row
+            version = await session.scalar(select(Profile.version).where(Profile.user_id == user_id))
+            if (status != "preparing" or operation_kind != "handoff" or review_token != digest(snapshot)
+                or profile_version != version or op_token != adapter.operation_token
+                or not op_expires_at or op_expires_at <= utcnow()):
+                raise AppError("SUBMISSION_NOT_APPROVED", "The approved handoff changed. Browser filling has been stopped.", 409)
     adapter.authorize_handoff = authorize_handoff
     return adapter
 
@@ -111,6 +139,12 @@ async def agent_status(application_id: UUID, user_id: CurrentUserId, session: Se
     return envelope({"application_id": str(app.id), "status": app.status, "live": get_stage(app.id)})
 
 
+@router.get("/{application_id}/screenshot")
+async def screenshot(application_id: UUID, user_id: CurrentUserId, session: SessionDep, storage: StorageDep):
+    data = await service.screenshot(session, storage, user_id, application_id)
+    return Response(content=data, media_type="image/png", headers={"Cache-Control": "private, max-age=300"})
+
+
 @router.get("/{application_id}/fields")
 async def fields(application_id: UUID, user_id: CurrentUserId, session: SessionDep):
     return envelope((await service.detail(session, user_id, application_id)).fields)
@@ -140,8 +174,8 @@ async def draft(application_id: UUID, field_id: UUID, user_id: CurrentUserId, se
 
 @router.post("/{application_id}/approve-submit", response_model=Envelope[ApplicationData])
 async def approve(application_id: UUID, payload: ApprovalRequest, user_id: CurrentUserId, session: SessionDep,
-                  idempotency_key: RequestKey, adapter: AdapterDep):
-    return envelope(await service.approve(session, user_id, application_id, payload, idempotency_key, adapter))
+                  idempotency_key: RequestKey, adapter: AdapterDep, storage: StorageDep):
+    return envelope(await service.approve(session, user_id, application_id, payload, idempotency_key, adapter, storage=storage))
 
 
 @router.post("/{application_id}/handoff", response_model=Envelope[ApplicationData])

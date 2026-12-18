@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { api } from "@/lib/api";
-import type { Education, Experience, Profile, Project, ResumeMeta } from "@/lib/types";
+import type { Application, ApplicationPage, Education, Experience, Profile, Project, ResumeMeta, SavedAnswerItem } from "@/lib/types";
 import { useSession } from "./session";
 import { Loading, Notice, PageHeading, Workspace } from "./ui";
 import { Select } from "./select";
@@ -24,10 +24,35 @@ export function ProfileEditor({ onboarding = false }: { onboarding?: boolean }) 
   const [resume, setResume] = useState<ResumeMeta | null>(null);
   const [dirty, setDirty] = useState(false);
   const [formKey, setFormKey] = useState(0);
+  const [snapshots, setSnapshots] = useState<Application[]>([]);
+  const [savedAnswers, setSavedAnswers] = useState<SavedAnswerItem[]>([]);
+  const [answerFilter, setAnswerFilter] = useState("");
+  const [showAllAnswers, setShowAllAnswers] = useState(false);
   function selectResume(value: ResumeMeta | null) { setResume(value); }
   function markDirty() { setDirty(true); }
   function populate(p: Profile) { setProfile(p); setSkills(p.skills.map(s => s.name).join(", ")); setRoles((p.preferred_roles || []).join(", ")); setDirty(false); setFormKey(k => k + 1); }
-  useEffect(() => { if (user) Promise.all([api<Profile>("/profiles/me"), api<ResumeMeta | null>("/resumes/latest")]).then(([p, r]) => { populate(p); selectResume(r); }).catch(error => setError(error.message)); }, [user]);
+  useEffect(() => {
+    if (!user) return;
+    Promise.all([
+      api<Profile>("/profiles/me"),
+      api<ResumeMeta | null>("/resumes/latest"),
+      api<ApplicationPage>("/applications?limit=12&offset=0&status=submitted").catch(() => ({ applications: [], total: 0 })),
+      api<{ answers: SavedAnswerItem[] }>("/profiles/me/saved-answers").catch(() => ({ answers: [] })),
+    ]).then(([p, r, subs, extra]) => {
+      populate(p);
+      selectResume(r);
+      setSnapshots(subs.applications.filter(a => a.has_filled_screenshot));
+      setSavedAnswers(extra.answers || []);
+    }).catch(error => setError(error.message));
+  }, [user]);
+  async function removeSavedAnswer(questionKey: string) {
+    try {
+      await api(`/profiles/me/saved-answers/${encodeURIComponent(questionKey)}`, { method: "DELETE" });
+      setSavedAnswers(items => items.filter(item => item.question_key !== questionKey));
+    } catch (caught) {
+      setError((caught as Error).message);
+    }
+  }
   function update(key: keyof Profile, value: unknown) { markDirty(); setProfile(p => p ? { ...p, [key]: value } : p); setNotice(""); }
   function choose(selected?: File) {
     if (!selected) { setFile(null); return; }
@@ -136,5 +161,96 @@ export function ProfileEditor({ onboarding = false }: { onboarding?: boolean }) 
       <section className="panel form-panel matte-surface"><h2>Application preferences</h2><p className="muted">You provide these answers. They are not inferred from your resume. Leave them blank if the answer depends on the country or role.</p><div className="form-grid"><label>Work authorization status<input name="work_authorization_status" value={profile.work_authorization_status || ""} onChange={e => update("work_authorization_status", e.target.value || null)} placeholder="Optional; include the relevant country" /></label><label>Do you require sponsorship?<Select label="Do you require sponsorship?" value={profile.sponsorship_required === null ? "" : String(profile.sponsorship_required)} onChange={value => update("sponsorship_required", value === "" ? null : value === "true")} placeholder="Not specified / depends on role" options={[{ value: "", label: "Not specified / depends on role" }, { value: "true", label: "Yes" }, { value: "false", label: "No" }]} /></label></div></section>
       <div className="actions"><button type="submit" className="button primary" disabled={busy}>{busy ? "Saving…" : "Save profile"}</button><Link className="button secondary" href="/jobs">Explore opportunities ↗</Link><span className="small muted">Profile version {profile.version}</span></div>
     </form>}
+    {savedAnswers.length > 0 && (() => {
+      const q = answerFilter.trim().toLowerCase();
+      const filteredAnswers = savedAnswers.filter(item =>
+        !q || item.label.toLowerCase().includes(q) || item.display_value.toLowerCase().includes(q),
+      );
+      const visibleAnswers = q || showAllAnswers ? filteredAnswers : filteredAnswers.slice(0, 6);
+      return (
+        <section className="panel form-panel matte-surface" style={{ marginTop: 24 }}>
+          <div className="bulk-section-head" style={{ marginBottom: 12 }}>
+            <div>
+              <h2 style={{ margin: 0 }}>Saved application answers</h2>
+              <p className="small muted" style={{ margin: "4px 0 0" }}>
+                Reused automatically on matching questions.
+              </p>
+            </div>
+            <span className="bulk-field-count">{savedAnswers.length} saved</span>
+          </div>
+          {savedAnswers.length > 6 && (
+            <div style={{ marginBottom: 8 }}>
+              <input
+                type="search"
+                placeholder="Filter saved questions or answers…"
+                value={answerFilter}
+                onChange={e => setAnswerFilter(e.target.value)}
+              />
+            </div>
+          )}
+          <dl className="saved-answer-list">
+            {visibleAnswers.map(item => (
+              <div key={item.question_key} className="saved-answer-row">
+                <div className="saved-answer-copy">
+                  <dt>{item.label}</dt>
+                  <dd style={{ whiteSpace: "pre-wrap" }}>{item.display_value}</dd>
+                </div>
+                {item.saved_for_reuse && (
+                  <button
+                    type="button"
+                    className="text-button small"
+                    style={{ flexShrink: 0 }}
+                    onClick={() => void removeSavedAnswer(item.question_key)}
+                  >
+                    Remove
+                  </button>
+                )}
+              </div>
+            ))}
+          </dl>
+          {!q && filteredAnswers.length > 6 && (
+            <button
+              type="button"
+              className="text-button small"
+              style={{ marginTop: 10 }}
+              onClick={() => setShowAllAnswers(v => !v)}
+            >
+              {showAllAnswers ? "Show fewer" : `Show all (${filteredAnswers.length})`}
+            </button>
+          )}
+        </section>
+      );
+    })()}
+    {snapshots.length > 0 && (
+      <section className="panel form-panel matte-surface" style={{ marginTop: 24 }}>
+        <div className="bulk-section-head" style={{ marginBottom: 14 }}>
+          <div>
+            <h2 style={{ margin: 0 }}>Applied form snapshots</h2>
+            <p className="muted" style={{ margin: "4px 0 0" }}>Full-page captures of the fields the agent filled for your submitted applications.</p>
+          </div>
+          <Link className="inline-link" href="/applications">View all applications →</Link>
+        </div>
+        <div className="bulk-shared-grid">
+          {snapshots.map(app => (
+            <Link
+              key={app.id}
+              href={`/applications/${app.id}#snapshot`}
+              className="panel matte-surface"
+              style={{ display: "block", padding: 12, textDecoration: "none", color: "inherit", borderRadius: 12 }}
+            >
+              <div style={{ borderRadius: 8, overflow: "hidden", border: "1px solid var(--border)", marginBottom: 10, height: 160 }}>
+                <img
+                  src={`/api/applications/${app.id}/screenshot`}
+                  alt={`Filled form for ${app.job.title} at ${app.job.company}`}
+                  style={{ width: "100%", height: "100%", objectFit: "cover", objectPosition: "top", display: "block" }}
+                />
+              </div>
+              <strong style={{ display: "block", fontSize: 14 }}>{app.job.title}</strong>
+              <span className="small muted">{app.job.company}{app.submitted_at ? ` · ${new Date(app.submitted_at).toLocaleDateString()}` : ""}</span>
+            </Link>
+          ))}
+        </div>
+      </section>
+    )}
   </Workspace>;
 }

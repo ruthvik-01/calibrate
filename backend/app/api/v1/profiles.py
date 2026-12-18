@@ -38,3 +38,14 @@ async def update_my_profile(
 ) -> Envelope[ProfileWithEntities]:
     data = await profile_service.update_profile(session, user_id=user_id, payload=payload)
     return envelope(data)
+
+
+@router.get("/me/saved-answers")
+async def list_my_saved_answers(user_id: CurrentUserId, session: SessionDep):
+    return envelope({"answers": await profile_service.list_saved_answers(session, user_id=user_id)})
+
+
+@router.delete("/me/saved-answers/{question_key}")
+async def delete_my_saved_answer(question_key: str, user_id: CurrentUserId, session: SessionDep):
+    await profile_service.delete_saved_answer(session, user_id=user_id, question_key=question_key)
+    return envelope({"deleted": True})

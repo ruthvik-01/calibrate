@@ -54,6 +54,8 @@ class ApplicationField(Base):
     source_locator: Mapped[str] = mapped_column(String(1024))
     normalized_intent: Mapped[str] = mapped_column(String(64))
     options: Mapped[list] = mapped_column(JsonB, default=list)
+    # Order of the control on the employer's form (0-based); null for legacy rows.
+    position: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
 
 class ApplicationAnswer(Base):

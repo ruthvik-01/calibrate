@@ -69,6 +69,11 @@ async def to_data(session, app, pairs=None, events=None) -> ApplicationData:
         review_token=app.review_token, reviewed_at=app.reviewed_at, readiness_score=round(readiness, 4), submission_method=app.submission_method,
         submitted_at=app.submitted_at, created_at=app.created_at, updated_at=app.updated_at,
         operation_kind=app.operation_kind, operation_expires_at=app.operation_expires_at,
+        has_filled_screenshot=any(
+            isinstance(e.event_data, dict) and isinstance(e.event_data.get("evidence"), dict)
+            and bool(e.event_data["evidence"].get("filled_screenshot_key"))
+            for e in events
+        ),
         manual_submission_required=bool(app.form_schema and app.form_schema.get("version") == "ashby-hosted-v1" and (
             not automatic_supported(app.form_schema) or any(a and a.user_confirmed and mapping.has_value(a.value)
                 and not schema_fields.get(f.field_key, {}).get("rpc_supported", True) for f, a in pairs))))
@@ -552,7 +557,7 @@ async def _ai_draft(session, user_id, field, profile, facts):
             f"Employer question: {field.label}\n\nFacts:\n" + "\n".join(f"- {fact}" for fact in facts))
 
 
-async def approve(session, user_id, application_id, payload, request_key, adapter):
+async def approve(session, user_id, application_id, payload, request_key, adapter, storage=None):
     profile = await get_profile(session, user_id=user_id)
     await match_repo.lock_user(session, user_id)
     app = await repo.owned(session, user_id, application_id, lock=True)
@@ -588,6 +593,14 @@ async def approve(session, user_id, application_id, payload, request_key, adapte
         await guard_operation(session, app, token)
         if not evidence.get("verified"):
             raise AppError("SUBMISSION_VERIFICATION_FAILED", "Submission could not be verified. Check the employer site before any manual retry.", 409)
+        filled_png = evidence.pop("filled_screenshot_bytes", None)
+        if filled_png and storage is not None:
+            screenshot_key = f"screenshots/{user_id}/{app.id}/filled.png"
+            try:
+                await storage.put(screenshot_key, filled_png, "image/png")
+                evidence["filled_screenshot_key"] = screenshot_key
+            except Exception:
+                logging.getLogger(__name__).warning("filled_screenshot_store_failed application=%s", app.id)
         app.status = "submitted"
         app.submission_method = "browser"
         app.submitted_at = utcnow()
@@ -611,6 +624,24 @@ async def approve(session, user_id, application_id, payload, request_key, adapte
     record.response = result
     await session.commit()
     return result
+
+
+async def screenshot(session, storage, user_id, application_id) -> bytes:
+    app = await repo.owned(session, user_id, application_id)
+    events = await repo.events(session, app.id)
+    key = None
+    for event in reversed(events):
+        if event.event_type == "submitted" and isinstance(event.event_data, dict):
+            ev = event.event_data.get("evidence")
+            if isinstance(ev, dict) and isinstance(ev.get("filled_screenshot_key"), str):
+                key = ev["filled_screenshot_key"]
+                break
+    if not key:
+        raise AppError("NOT_FOUND", "No applied form snapshot is available for this application.", 404)
+    try:
+        return await storage.get(key)
+    except AppError as exc:
+        raise AppError("NOT_FOUND", "No applied form snapshot is available for this application.", 404) from exc
 
 
 async def handoff(session, user_id, application_id, payload, request_key, adapter):
@@ -655,6 +686,24 @@ async def handoff(session, user_id, application_id, payload, request_key, adapte
     record.response = result
     await session.commit()
     return result
+
+
+async def screenshot(session, storage, user_id, application_id) -> bytes:
+    app = await repo.owned(session, user_id, application_id)
+    events = await repo.events(session, app.id)
+    key = None
+    for event in reversed(events):
+        if event.event_type == "submitted" and isinstance(event.event_data, dict):
+            ev = event.event_data.get("evidence")
+            if isinstance(ev, dict) and isinstance(ev.get("filled_screenshot_key"), str):
+                key = ev["filled_screenshot_key"]
+                break
+    if not key:
+        raise AppError("NOT_FOUND", "No applied form snapshot is available for this application.", 404)
+    try:
+        return await storage.get(key)
+    except AppError as exc:
+        raise AppError("NOT_FOUND", "No applied form snapshot is available for this application.", 404) from exc
 
 
 async def patch(session, user_id, application_id, payload):

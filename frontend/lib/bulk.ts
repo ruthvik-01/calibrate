@@ -143,3 +143,22 @@ export function quickAnswerOptions(field: Field): { value: string; label: string
   }
   return null;
 }
+
+const FOLLOW_UP_START = /^(if|when|otherwise|in case|in the event|please\s+(explain|specify|describe|provide|list|indicate|elaborate|detail|state|share|note)|explain|specify|describe|elaborate|provide details|details|comments?)/i;
+
+/**
+ * Follow-up questions ("If yes, who?", "Please explain") are meaningless without the
+ * question before them. Returns that parent question's label, or "" for standalone fields.
+ */
+export function followUpContext(fields: Field[], index: number): string {
+  const field = fields[index];
+  const parent = index > 0 ? fields[index - 1] : null;
+  if (!field || !parent || parent.input_type === "file") return "";
+  const label = field.label.trim();
+  if (FOLLOW_UP_START.test(parent.label.trim()) && parent.input_type !== "select") return "";
+  const parentIsChoice = parent.input_type === "select" || parent.input_type === "checkbox" || parent.input_type === "multiselect";
+  const answerIsFreeText = ["text", "textarea"].includes(field.input_type);
+  const looksLikeFollowUp = FOLLOW_UP_START.test(label)
+    || (parentIsChoice && answerIsFreeText && label.length <= 60 && !label.includes("?"));
+  return looksLikeFollowUp ? parent.label.trim() : "";
+}

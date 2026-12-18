@@ -421,6 +421,12 @@ async def submit(adapter, page, gate, url, snapshot):
 
     page.on("response", receive)
     await authorize()
+    filled_screenshot = await _capture_company_form_screenshot(
+        page,
+        fields_list=observed["fields"],
+        answers=answers,
+        uploaded_filename=locals().get("filename"),
+    )
     gate["permit"] = permit
     set_stage(app_id, "submitting_form", "Submitting application & awaiting employer confirmation…", host=host)
     await page.locator("button.ashby-application-form-submit-button").click()
@@ -441,5 +447,169 @@ async def submit(adapter, page, gate, url, snapshot):
     if not verified or not permit.consumed or permit.rejected:
         logger.warning("ashby_submit_final_check_failed verified=%s consumed=%s rejected=%s", verified, permit.consumed, permit.rejected)
         raise AppError("SUBMISSION_VERIFICATION_FAILED", "The employer rejected or did not confirm the application; automatic retry is disabled.", 409)
-    return {"verified": True, "confirmation": "Employer returned FormSubmitSuccess for the approved application and surveys.",
-            "form_schema_version": observed["version"], "adapter_version": TRANSPORT}
+    evidence = {
+        "verified": True,
+        "confirmation": "Employer returned FormSubmitSuccess for the approved application and surveys.",
+        "form_schema_version": observed["version"],
+        "adapter_version": TRANSPORT,
+    }
+    if filled_screenshot:
+        evidence["filled_screenshot_bytes"] = filled_screenshot
+    return evidence
+
+
+def _format_snapshot_value(field: dict, raw_value, uploaded_filename: str | None) -> str:
+    """Format a verified submitted answer for display in the snapshot receipt."""
+    if field.get("hosted_type") == "File":
+        return uploaded_filename or "Uploaded resume PDF"
+    if isinstance(raw_value, bool):
+        return "Yes" if raw_value else "No"
+    options_map = {str(opt.get("value")): str(opt.get("label") or opt.get("value")) for opt in field.get("options") or []}
+    if isinstance(raw_value, list):
+        return ", ".join(options_map.get(str(v), str(v)) for v in raw_value)
+    if raw_value is None:
+        return ""
+    return options_map.get(str(raw_value), str(raw_value))
+
+
+async def _capture_company_form_screenshot(
+    page,
+    *,
+    fields_list: list[dict],
+    answers: dict,
+    uploaded_filename: str | None,
+) -> bytes | None:
+    """Visually populate filled values on the real company webpage for a full-page PNG, then restore DOM."""
+    try:
+        items = []
+        for field in fields_list:
+            key = field.get("field_key")
+            if key not in answers:
+                continue
+            items.append({
+                "key": str(key),
+                "hosted_type": str(field.get("hosted_type") or ""),
+                "display_value": _format_snapshot_value(field, answers[key], uploaded_filename),
+                "raw_value": answers[key],
+            })
+        if not items:
+            return None
+
+        await page.evaluate(r"""(items) => {
+          const cleanups = [];
+          const esc = (s) => String(s).replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+          for (const item of items) {
+            const container = document.querySelector(`[data-field-path="${esc(item.key)}"]`)
+              || document.querySelector(`[name="${esc(item.key)}"]`)?.closest('[class*="field"], div')
+              || document.getElementById(item.key)?.closest('[class*="field"], div');
+            if (!container) continue;
+
+            if (item.hosted_type === 'File') {
+              const badge = document.createElement('div');
+              badge.textContent = `✓ ${item.display_value}`;
+              badge.style.cssText = 'margin-top:6px;padding:6px 10px;border-radius:8px;background:#e8f7ee;color:#137333;border:1px solid #bce3cb;font-size:13px;font-weight:600;display:inline-block;';
+              container.appendChild(badge);
+              cleanups.push(() => badge.remove());
+              continue;
+            }
+
+            if (item.hosted_type === 'Boolean') {
+              const wantYes = item.raw_value === true || String(item.raw_value).toLowerCase() === 'true' || item.display_value === 'Yes';
+              const buttons = [...container.querySelectorAll('button')];
+              const targetBtn = buttons.find(b => new RegExp(`^\\s*${wantYes ? 'yes' : 'no'}\\s*$`, 'i').test(b.innerText || ''));
+              if (targetBtn) {
+                const prevStyle = targetBtn.getAttribute('style') || '';
+                targetBtn.style.outline = '2px solid #137333';
+                targetBtn.style.backgroundColor = '#e8f7ee';
+                targetBtn.style.color = '#137333';
+                targetBtn.style.fontWeight = '600';
+                cleanups.push(() => targetBtn.setAttribute('style', prevStyle));
+              }
+              const cb = container.querySelector('input[type="checkbox"]');
+              if (cb) {
+                const prev = cb.checked;
+                cb.checked = !!wantYes;
+                cleanups.push(() => { cb.checked = prev; });
+              }
+              continue;
+            }
+
+            const radiosOrChecks = [...container.querySelectorAll('input[type="radio"], input[type="checkbox"], [role="radio"], [role="checkbox"]')];
+            if (radiosOrChecks.length) {
+              const targets = (Array.isArray(item.raw_value)
+                ? item.raw_value.map(v => String(v).trim().toLowerCase())
+                : [String(item.display_value).trim().toLowerCase(), String(item.raw_value).trim().toLowerCase()]
+              ).filter(Boolean);
+              const labelFor = (rc) => {
+                const parts = [
+                  rc.closest('label')?.innerText,
+                  rc.id ? document.querySelector(`label[for="${esc(rc.id)}"]`)?.innerText : '',
+                  rc.parentElement?.innerText,
+                  rc.innerText,
+                  rc.getAttribute('aria-label'),
+                  rc.value,
+                ];
+                return parts.find(p => p && String(p).trim())?.trim().toLowerCase() || '';
+              };
+              for (const rc of radiosOrChecks) {
+                const lbl = labelFor(rc);
+                if (targets.some(t => lbl === t || lbl.includes(t))) {
+                  if ('checked' in rc) {
+                    const prevChecked = rc.checked;
+                    const hadAttr = rc.hasAttribute('checked');
+                    rc.checked = true;
+                    rc.setAttribute('checked', '');
+                    cleanups.push(() => {
+                      rc.checked = prevChecked;
+                      if (!hadAttr) rc.removeAttribute('checked');
+                    });
+                  }
+                  const prevAccent = rc.style.accentColor;
+                  rc.style.accentColor = '#137333';
+                  cleanups.push(() => { rc.style.accentColor = prevAccent; });
+                  const row = (rc.id ? document.querySelector(`label[for="${esc(rc.id)}"]`) : null) || rc.closest('label') || rc.parentElement;
+                  if (row) {
+                    const prevRowStyle = row.getAttribute('style') || '';
+                    row.style.backgroundColor = '#e8f7ee';
+                    row.style.color = '#137333';
+                    row.style.fontWeight = '600';
+                    row.style.borderRadius = '6px';
+                    row.style.padding = '2px 6px';
+                    cleanups.push(() => row.setAttribute('style', prevRowStyle));
+                  }
+                }
+              }
+              continue;
+            }
+
+            const selectEl = container.querySelector('select');
+            if (selectEl) {
+              const prev = selectEl.value;
+              const opt = [...selectEl.options].find(o => o.value === String(item.raw_value) || o.text.trim() === item.display_value);
+              if (opt) {
+                selectEl.value = opt.value;
+                cleanups.push(() => { selectEl.value = prev; });
+              }
+              continue;
+            }
+
+            const textEl = container.querySelector('textarea, input:not([type="hidden"]):not([type="file"]):not([type="checkbox"]):not([type="radio"])');
+            if (textEl) {
+              const prev = textEl.value;
+              textEl.value = item.display_value;
+              cleanups.push(() => { textEl.value = prev; });
+            }
+          }
+          window.__calibrateSnapshotRestore = () => {
+            for (const fn of cleanups) { try { fn(); } catch {} }
+            delete window.__calibrateSnapshotRestore;
+          };
+        }""", items)
+        try:
+            await page.evaluate("window.scrollTo(0, 0)")
+            return await page.screenshot(type="png", full_page=True, timeout=10000)
+        finally:
+            await page.evaluate("() => window.__calibrateSnapshotRestore?.()")
+    except Exception:
+        logger.warning("company_form_screenshot_failed")
+        return None

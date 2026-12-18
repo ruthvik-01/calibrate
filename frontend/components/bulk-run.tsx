@@ -133,7 +133,36 @@ export function BulkRunProvider({ children }: { children: ReactNode }) {
           const blocker = automaticBlocker(application);
           if (blocker) throw new Error(blocker);
           if (approvalFingerprint(application) !== result.fingerprint) throw new Error("Prepared job or answers changed. Review the updated details and approve again.");
-          application = await api<Application>(`/applications/${application.id}/review`, { method: "POST" });
+          try {
+            application = await api<Application>(`/applications/${application.id}/review`, { method: "POST" });
+          } catch (reviewErr) {
+            if (!(reviewErr instanceof ApiError) || reviewErr.status !== 409 || reviewErr.code !== "CONFLICT") throw reviewErr;
+            setLiveForJob(result.job.id, { stage: "refreshing_form", message: "Employer form updated — re-preparing with your saved answers…" });
+            const before = application;
+            application = await api<Application>(`/applications/${application.id}/start`, { method: "POST", body: JSON.stringify({ ai_assist: false }) });
+            if (application.status === "needs_input") {
+              throw new Error(`Employer form updated — ${application.missing_fields.length} new required field(s) needed.`);
+            }
+            const refreshedBlocker = automaticBlocker(application);
+            if (refreshedBlocker) throw new Error(refreshedBlocker);
+            const sameAnswersAndResume =
+              application.resume_id === before.resume_id &&
+              application.profile_version === before.profile_version &&
+              application.fields.length === before.fields.length &&
+              before.fields.every(prevField => {
+                const curField = application.fields.find(f => f.field_key === prevField.field_key);
+                return !!curField
+                  && curField.label === prevField.label
+                  && curField.input_type === prevField.input_type
+                  && curField.required === prevField.required
+                  && JSON.stringify(curField.value) === JSON.stringify(prevField.value);
+              });
+            if (!sameAnswersAndResume) {
+              throw new Error("Employer form changed — review the updated details and approve again.");
+            }
+            result.fingerprint = approvalFingerprint(application);
+            application = await api<Application>(`/applications/${application.id}/review`, { method: "POST" });
+          }
           if (automaticBlocker(application) || approvalFingerprint(application) !== result.fingerprint || !application.review_token) throw new Error("Review changed or expired. Open this application and review again.");
           if (!batchApprovalFresh(approvedAt)) { approvalExpired = true; throw new Error("Bulk approval expired. Approve remaining applications again."); }
           const token = application.review_token;
