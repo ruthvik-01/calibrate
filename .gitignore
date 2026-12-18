@@ -40,6 +40,11 @@ experiments/*
 *.pdf
 
 # Local agent, browser and editor state
+.local/
+*.log
+.agents/
+.claude/
+.codex/
 .pi/
 .playwright-mcp/
 .vscode/
