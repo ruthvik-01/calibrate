@@ -1,8 +1,9 @@
 """FastAPI application factory."""
 
+import asyncio
 import logging
 from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -49,10 +50,26 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         # A cold cache is a slow request, not a failed boot.
         logger.warning("fingerprint_warmup_failed", exc_info=True)
 
+    worker_engine = None
+    worker_task = None
+    if settings.embedded_worker_enabled:
+        from app.workers import main as worker_main
+
+        worker_engine = create_engine(settings.database_url, statement_timeout_ms=1_800_000)
+        worker_factory = create_session_factory(worker_engine)
+        worker_task = asyncio.create_task(worker_main.serve(worker_factory))
+        logger.info("embedded_worker_started")
+
     logger.info("application_started")
     try:
         yield
     finally:
+        if worker_task is not None:
+            worker_task.cancel()
+            with suppress(asyncio.CancelledError):
+                await worker_task
+        if worker_engine is not None:
+            await worker_engine.dispose()
         await engine.dispose()
 
 

@@ -20,24 +20,32 @@ function clearTokens(response: NextResponse) {
   response.cookies.delete("calibrate_access");
   response.cookies.delete("calibrate_refresh");
 }
-const CONFIGURED_PUBLIC_ORIGIN = process.env.APP_PUBLIC_ORIGIN
-  ? new URL(process.env.APP_PUBLIC_ORIGIN).origin
-  : null;
+function configuredPublicOrigins(): string[] {
+  const raw = process.env.APP_PUBLIC_ORIGIN?.trim();
+  if (!raw) return [];
+  return raw
+    .split(",")
+    .map(value => value.trim())
+    .filter(Boolean)
+    .map(value => new URL(value).origin);
+}
 
-function publicOrigin(request: NextRequest) {
-  if (CONFIGURED_PUBLIC_ORIGIN) return CONFIGURED_PUBLIC_ORIGIN;
+function allowedOrigins(request: NextRequest): string[] {
+  const configured = configuredPublicOrigins();
+  if (configured.length > 0) return configured;
   if (process.env.NODE_ENV === "production") {
     throw new Error("APP_PUBLIC_ORIGIN must be configured in production.");
   }
-  return request.nextUrl.origin;
+  return [request.nextUrl.origin];
 }
+
 function isSameOriginMutation(request: NextRequest) {
-  const expected = publicOrigin(request);
+  const expected = allowedOrigins(request);
   const origin = request.headers.get("origin");
-  if (origin) return origin === expected;
+  if (origin) return expected.includes(origin);
   const referer = request.headers.get("referer");
   if (!referer || request.headers.get("sec-fetch-site") !== "same-origin") return false;
-  try { return new URL(referer).origin === expected; } catch { return false; }
+  try { return expected.includes(new URL(referer).origin); } catch { return false; }
 }
 async function refresh(token: string): Promise<Tokens | null> {
   const now = Date.now();
@@ -61,7 +69,8 @@ async function proxy(request: NextRequest, context: { params: Promise<{ path: st
   const { path } = await context.params;
   if (!allowed.has(path[0]) || path.some(s => s === ".." || s.includes("/") || s.includes("\\"))) return error("Unknown API path.", 404);
   const local = ["localhost", "127.0.0.1", "[::1]"].includes(request.nextUrl.hostname);
-  const secure = request.nextUrl.protocol === "https:";
+  const forwardedProto = request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim().toLowerCase();
+  const secure = request.nextUrl.protocol === "https:" || forwardedProto === "https";
   if (!secure && !local) return error("HTTPS is required for authenticated sessions.", 403);
   if (!["GET", "HEAD"].includes(request.method) && !isSameOriginMutation(request)) return error("A same-origin request is required.", 403);
   const resource = path.map(encodeURIComponent).join("/");

@@ -1,0 +1,46 @@
+# Cloud Build context is the repository root (see cloudbuild.backend.yaml and backend/Dockerfile).
+.git/
+.gitignore
+.gitattributes
+.github/
+
+# Never upload secrets or local runtime state.
+.env
+.env.*
+!.env.example
+.runtime/
+.verification/
+.local/
+.pi/
+.playwright-mcp/
+.vscode/
+graphify-out/
+
+# Python
+**/__pycache__/
+**/*.py[cod]
+.venv/
+backend/.venv/
+backend/.model-cache/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+
+# Node / Next.js
+frontend/node_modules/
+frontend/.next/
+frontend/out/
+frontend/.verification/
+**/*.tsbuildinfo
+**/next-env.d.ts
+
+# Local data and generated artifacts.
+data/
+experiments/
+docs/evidence/
+*.zip
+*.docx
+*.pdf
+*.png
+*.jpg

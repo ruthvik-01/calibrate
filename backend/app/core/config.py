@@ -58,6 +58,7 @@ class Settings(BaseSettings):
     browser_timeout_seconds: int = 90
     worker_poll_seconds: float = Field(default=1.0, ge=0.05, le=60)
     worker_lease_seconds: int = Field(default=60, ge=15, le=3600)
+    embedded_worker_enabled: bool = False
     expired_job_purge_interval_seconds: int = Field(default=86400, ge=60, le=604800)
     rate_limits_enabled: bool = True
     auth_ip_limit: int = Field(default=200, ge=1)

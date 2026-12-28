@@ -1,0 +1,21 @@
+steps:
+  - name: 'gcr.io/cloud-builders/docker'
+    args:
+      - 'build'
+      - '-f'
+      - 'backend/Dockerfile'
+      - '--build-arg'
+      - 'INSTALL_ML=${_INSTALL_ML}'
+      - '--build-arg'
+      - 'PRELOAD_ML_MODEL=${_PRELOAD_ML_MODEL}'
+      - '--build-arg'
+      - 'INSTALL_BROWSER=${_INSTALL_BROWSER}'
+      - '-t'
+      - '${_IMAGE}'
+      - '.'
+images:
+  - '${_IMAGE}'
+substitutions:
+  _INSTALL_ML: 'false'
+  _PRELOAD_ML_MODEL: 'true'
+  _INSTALL_BROWSER: 'false'

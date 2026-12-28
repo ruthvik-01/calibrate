@@ -1,0 +1,17 @@
+# Cloud Build context is ./frontend.
+node_modules/
+.next/
+out/
+npm-debug.log*
+
+# Verification workspaces and test suites.
+.verification/
+tests/
+
+# Local env files; runtime configuration comes from Cloud Run env vars.
+.env
+.env.*
+!.env.example
+
+*.tsbuildinfo
+next-env.d.ts

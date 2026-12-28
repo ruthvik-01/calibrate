@@ -41,7 +41,8 @@ COPY --from=builder /app/public ./public
 RUN mkdir -p /app/.next/cache && chown -R node:node /app/.next/cache
 USER node
 
+ENV PORT=3000
 EXPOSE 3000
 
-# Bind explicitly: the default hostname differs between Next versions.
-CMD ["./node_modules/.bin/next", "start", "-H", "0.0.0.0", "-p", "3000"]
+# Bind explicitly to $PORT (Cloud Run injects 8080; Compose defaults to 3000).
+CMD ["sh", "-c", "exec ./node_modules/.bin/next start -H 0.0.0.0 -p \"${PORT:-3000}\""]
