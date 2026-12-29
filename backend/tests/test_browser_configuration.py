@@ -96,6 +96,30 @@ def test_browser_max_concurrency_setting_defaults_and_bounds():
         Settings(**base, browser_max_concurrency=17)
 
 
+def test_browser_performance_settings_defaults_and_bounds():
+    base = {
+        "database_url": "postgresql://u:p@localhost/db",
+        "secret_key": "x" * 40,
+        "object_storage_endpoint": "http://localhost:9000",
+        "object_storage_bucket": "resumes",
+        "object_storage_access_key": "minioadmin",
+        "object_storage_secret_key": "s" * 24,
+    }
+    defaults = Settings(**base)
+    assert defaults.browser_pool_enabled is True
+    assert defaults.browser_pool_recycle_after == 50
+    assert defaults.browser_block_media_assets is True
+    assert defaults.browser_capture_screenshot is True
+    assert defaults.ashby_fast_inspect_enabled is True
+
+    assert Settings(**base, browser_pool_recycle_after=5).browser_pool_recycle_after == 5
+    assert Settings(**base, browser_pool_recycle_after=500).browser_pool_recycle_after == 500
+    with pytest.raises(ValidationError):
+        Settings(**base, browser_pool_recycle_after=4)
+    with pytest.raises(ValidationError):
+        Settings(**base, browser_pool_recycle_after=501)
+
+
 @pytest.mark.parametrize("headless", [True, False])
 async def test_browser_mode_is_forwarded_and_cleanup_retained(monkeypatch, headless):
     settings = get_settings()
@@ -121,6 +145,7 @@ async def test_concurrent_ashby_pages_respect_browser_max_concurrency(monkeypatc
     settings = get_settings()
     monkeypatch.setattr(settings, "browser_automation_enabled", True)
     monkeypatch.setattr(settings, "browser_headless", True)
+    monkeypatch.setattr(settings, "browser_pool_enabled", False)
     monkeypatch.setattr(settings, "browser_max_concurrency", 1)
 
     calls, cleanup = [], []

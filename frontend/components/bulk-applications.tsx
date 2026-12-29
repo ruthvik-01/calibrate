@@ -92,7 +92,7 @@ export function BulkApplications({
   );
   const finishedCount = trackedResults.filter((result) => !result.queued && !result.active && (result.finishedAt || result.error || result.application?.status === "submitted" || result.application?.status === "ready_for_review" || result.application?.status === "needs_input")).length;
   const remainingEtaSeconds = run.progress
-    ? Math.max(0, (run.progress.total - Math.max(0, run.progress.done - 1)) * (bulkMode === "automatic" ? 22 : 6))
+    ? estimateBulkSeconds(Math.max(0, run.progress.total - run.progress.done), bulkMode)
     : 0;
   const agentActivitySection = trackedResults.length > 0 && (run.running || !isFocused || trackedResults.some((r) => r.active || r.queued || r.stage === "submit" || !!r.error || r.liveStatus)) && (
     <section className={`panel detail-panel matte-surface${run.running ? " bulk-active" : ""}`} style={{ marginBottom: 24 }} aria-live="polite">
@@ -561,8 +561,8 @@ export function BulkApplications({
                 setBulkApproved(false);
               }}
               options={[
-                { value: "review", label: "Fill & review (~6s/job)" },
-                { value: "automatic", label: "Automatic submission (~22s/job)" },
+                { value: "review", label: "Fill & review (~1s/job)" },
+                { value: "automatic", label: "Automatic submission (~4s/job)" },
               ]}
             />
           </div>
@@ -636,9 +636,9 @@ export function BulkApplications({
           </div>
         </div>
 
-        {bulkMode === "automatic" && selectedCount > 40 && (
+        {bulkMode === "automatic" && selectedCount > 100 && (
           <p className="small muted" style={{ margin: "10px 0 0" }}>
-            Tip: Automatic approval lasts 15 minutes (~40 jobs per batch). Batches of 10 or 20 finish within one approval window.
+            Tip: Automatic approval lasts 15 minutes (~150+ jobs per batch). Batches of 20–100 finish well within one approval window.
           </p>
         )}
       </section>

@@ -44,8 +44,8 @@ async def main(payload):
                 if urlparse(page.url).path.strip("/").split("/")[:2] != urlparse(payload["url"]).path.strip("/").split("/")[:2]:
                     raise AppError("CONFLICT", "The employer page redirected to a different posting.", 409)
                 # Recheck before releasing approved data to this employer page.
-                from app.ml.scoring import digest
-                if digest(await ashby_hosted.schema(page)) != digest(payload["snapshot"]["schema"]):
+                observed = await ashby_hosted.schema(page)
+                if not ashby_hosted.schemas_match(page, observed, payload["snapshot"]["schema"]):
                     raise AppError("CONFLICT", "The employer form changed. Prepare and review again.", 409)
                 if not await confirm_fill():
                     raise AppError("SUBMISSION_NOT_APPROVED", "Browser filling was not authorized.", 409)

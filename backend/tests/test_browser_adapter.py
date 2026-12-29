@@ -84,6 +84,7 @@ async def site(monkeypatch):
     settings = get_settings()
     monkeypatch.setattr(settings, "browser_automation_enabled", True)
     monkeypatch.setattr(settings, "browser_executable_path", executable)
+    monkeypatch.setattr(settings, "ashby_fast_inspect_enabled", False)
     fixture = FixtureSite()
     original_new_context = Browser.new_context
 

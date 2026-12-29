@@ -25,6 +25,7 @@ from app.ml.scoring import digest
 from app.adapters.native_submission import FileProof, SubmissionPermit
 from app.adapters import ashby_hosted
 from app.adapters import hosted_submission
+from app.adapters.browser_pool import close_browser_pool, get_browser_pool
 from app.services.agent_telemetry import set_stage
 
 logger = logging.getLogger(__name__)
@@ -84,7 +85,10 @@ def browser_operation(operation):
             running.append((asyncio.get_running_loop(), asyncio.current_task()))
             if cancelled.is_set():
                 raise asyncio.CancelledError
-            return await operation(adapter, *args, **kwargs)
+            try:
+                return await operation(adapter, *args, **kwargs)
+            finally:
+                await close_browser_pool()
         def run():
             with asyncio.Runner(loop_factory=asyncio.ProactorEventLoop) as runner:
                 return runner.run(execute())
@@ -194,18 +198,41 @@ class AshbyAdapter:
         except ImportError as exc:
             raise AppError("BROWSER_ACTION_FAILED", "Install the optional browser dependencies and Chromium first.", 503) from exc
         settings = get_settings()
-        browser = None
-        playwright = None
-        context = None
+        use_pool = bool(settings.browser_headless and settings.browser_pool_enabled)
+
+        @asynccontextmanager
+        async def _acquire_context():
+            if use_pool:
+                async with get_browser_pool().context(settings, launch_kwargs=chromium_launch_kwargs(settings)) as ctx:
+                    yield ctx
+                return
+            playwright = None
+            browser = None
+            context = None
+            try:
+                playwright = await async_playwright().start()
+                browser = await playwright.chromium.launch(**chromium_launch_kwargs(settings))
+                context = await browser.new_context(service_workers="block", accept_downloads=False)
+                yield context
+            finally:
+                cleanup_errors = []
+                for name, resource, method in (("context", context, "close"),
+                                               ("browser", browser, "close"), ("playwright", playwright, "stop")):
+                    if resource is None:
+                        continue
+                    try:
+                        await asyncio.wait_for(getattr(resource, method)(), timeout=10)
+                    except Exception:
+                        cleanup_errors.append(name)
+                if cleanup_errors:
+                    logger.warning("browser_cleanup_failed", extra={"extra_fields": {"resources": cleanup_errors}})
+
         try:
             async with get_browser_semaphore(settings.browser_max_concurrency):
-                try:
-                    host = urlparse(url).hostname
-                    set_stage(self.app_id, "launching_browser", "Opening headless Chrome browser…", host=host)
-                    async with asyncio.timeout(settings.browser_timeout_seconds):
-                        playwright = await async_playwright().start()
-                        browser = await playwright.chromium.launch(**chromium_launch_kwargs(settings))
-                        context = await browser.new_context(service_workers="block", accept_downloads=False)
+                host = urlparse(url).hostname
+                set_stage(self.app_id, "launching_browser", "Opening headless Chrome browser…", host=host)
+                async with asyncio.timeout(settings.browser_timeout_seconds):
+                    async with _acquire_context() as context:
                         page = await context.new_page()
                         page.set_default_timeout(15000)
                         allowed = {"jobs.ashbyhq.com", "app.ashbyhq.com", "assets.ashbyhq.com", "cdn.ashbyprd.com", "fonts.googleapis.com", "fonts.gstatic.com"}
@@ -255,6 +282,12 @@ class AshbyAdapter:
                                 # Once candidate values enter the page, no read/beacon
                                 # request can carry them out before/around submission.
                                 await route.abort()
+                            elif (
+                                settings.browser_headless
+                                and settings.browser_block_media_assets
+                                and getattr(request, "resource_type", None) in {"image", "media", "font"}
+                            ):
+                                await route.abort()
                             else:
                                 # Preserve earlier terminal interceptors used by isolated
                                 # local tests; without one this continues to the network.
@@ -273,18 +306,6 @@ class AshbyAdapter:
                         if response is not None and response.status in (404, 410):
                             raise AppError("JOB_UNAVAILABLE", "The employer has removed this posting. It has been hidden from active jobs.", 404)
                         yield page, gate
-                finally:
-                    cleanup_errors = []
-                    for name, resource, method in (("context", context, "close"),
-                                                   ("browser", browser, "close"), ("playwright", playwright, "stop")):
-                        if resource is None:
-                            continue
-                        try:
-                            await asyncio.wait_for(getattr(resource, method)(), timeout=10)
-                        except Exception:
-                            cleanup_errors.append(name)
-                    if cleanup_errors:
-                        logger.warning("browser_cleanup_failed", extra={"extra_fields": {"resources": cleanup_errors}})
         except AppError:
             raise
         except Exception as exc:
@@ -321,6 +342,12 @@ class AshbyAdapter:
 
     @browser_operation
     async def inspect(self, url):
+        self.check_url(url)
+        if get_settings().ashby_fast_inspect_enabled:
+            set_stage(self.app_id, "reading_form", "Inspecting employer form fields & controls…", host=urlparse(url).hostname)
+            fast_schema = await ashby_hosted.inspect_via_graphql(url)
+            if fast_schema is not None:
+                return fast_schema
         async with self.page(url) as (page, _):
             return await self.schema(page)
 
