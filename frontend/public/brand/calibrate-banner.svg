@@ -1,0 +1,113 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 320" width="1200" height="320" role="img" aria-label="Calibrate — AI Agent for Resume-Based Job Matching and Intelligent Job Application">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0c0f0d"/>
+      <stop offset="52%" stop-color="#131915"/>
+      <stop offset="100%" stop-color="#0b0d0c"/>
+    </linearGradient>
+    <radialGradient id="orb1" cx="20%" cy="22%" r="48%">
+      <stop offset="0%" stop-color="#34d399" stop-opacity="0.28"/>
+      <stop offset="60%" stop-color="#10b981" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#10b981" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="orb2" cx="84%" cy="76%" r="46%">
+      <stop offset="0%" stop-color="#e7d7c1" stop-opacity="0.22"/>
+      <stop offset="55%" stop-color="#d6bfa0" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#d6bfa0" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="glass" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.10"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0.03"/>
+    </linearGradient>
+    <linearGradient id="accentLine" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#34d399" stop-opacity="0"/>
+      <stop offset="35%" stop-color="#34d399" stop-opacity="0.85"/>
+      <stop offset="65%" stop-color="#e7d7c1" stop-opacity="0.85"/>
+      <stop offset="100%" stop-color="#e7d7c1" stop-opacity="0"/>
+    </linearGradient>
+    <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#ffffff" stroke-opacity="0.04" stroke-width="1"/>
+    </pattern>
+  </defs>
+
+  <!-- Base canvas -->
+  <rect width="1200" height="320" rx="24" fill="url(#bg)"/>
+  <rect width="1200" height="320" rx="24" fill="url(#grid)"/>
+  <rect width="1200" height="320" rx="24" fill="url(#orb1)"/>
+  <rect width="1200" height="320" rx="24" fill="url(#orb2)"/>
+  <rect x="1" y="1" width="1198" height="318" rx="23" fill="none" stroke="#ffffff" stroke-opacity="0.10" stroke-width="1.5"/>
+
+  <!-- Subtle glass UI preview cards on right -->
+  <g transform="translate(830, 48)">
+    <rect width="316" height="224" rx="20" fill="url(#glass)" stroke="#ffffff" stroke-opacity="0.14" stroke-width="1"/>
+    <!-- Window dots -->
+    <circle cx="24" cy="24" r="4.5" fill="#34d399" fill-opacity="0.85"/>
+    <circle cx="40" cy="24" r="4.5" fill="#e7d7c1" fill-opacity="0.55"/>
+    <circle cx="56" cy="24" r="4.5" fill="#ffffff" fill-opacity="0.25"/>
+    <rect x="218" y="15" width="76" height="18" rx="9" fill="#34d399" fill-opacity="0.16" stroke="#34d399" stroke-opacity="0.45"/>
+    <text x="256" y="27.5" text-anchor="middle" font-family="ui-sans-serif, system-ui, -apple-system, Segoe UI, sans-serif" font-size="9.5" font-weight="600" fill="#6ee7b7">94 / 100</text>
+
+    <!-- Mock match card 1 -->
+    <rect x="18" y="48" width="280" height="52" rx="12" fill="#ffffff" fill-opacity="0.06" stroke="#ffffff" stroke-opacity="0.10"/>
+    <rect x="30" y="60" width="28" height="28" rx="8" fill="#34d399" fill-opacity="0.18"/>
+    <text x="44" y="78" text-anchor="middle" font-family="ui-sans-serif, system-ui, sans-serif" font-size="11" font-weight="700" fill="#6ee7b7">AI</text>
+    <rect x="68" y="62" width="132" height="9" rx="4.5" fill="#f5f5f4" fill-opacity="0.82"/>
+    <rect x="68" y="77" width="92" height="7" rx="3.5" fill="#a8a29e" fill-opacity="0.55"/>
+    <rect x="234" y="64" width="52" height="20" rx="10" fill="#34d399" fill-opacity="0.20"/>
+    <text x="260" y="77.5" text-anchor="middle" font-family="ui-sans-serif, system-ui, sans-serif" font-size="9" font-weight="600" fill="#6ee7b7">SBERT</text>
+
+    <!-- Mock match card 2 -->
+    <rect x="18" y="110" width="280" height="44" rx="12" fill="#ffffff" fill-opacity="0.04" stroke="#ffffff" stroke-opacity="0.08"/>
+    <rect x="30" y="120" width="24" height="24" rx="7" fill="#e7d7c1" fill-opacity="0.16"/>
+    <rect x="64" y="122" width="118" height="8" rx="4" fill="#f5f5f4" fill-opacity="0.65"/>
+    <rect x="64" y="135" width="76" height="6" rx="3" fill="#a8a29e" fill-opacity="0.45"/>
+    <rect x="228" y="123" width="58" height="18" rx="9" fill="#ffffff" fill-opacity="0.08"/>
+    <text x="257" y="135" text-anchor="middle" font-family="ui-sans-serif, system-ui, sans-serif" font-size="8.5" font-weight="600" fill="#e7e5e4">Approved</text>
+
+    <!-- Progress bar -->
+    <text x="22" y="176" font-family="ui-sans-serif, system-ui, sans-serif" font-size="10" font-weight="500" fill="#d6d3d1" fill-opacity="0.8">Parallel Bulk Pipeline · Warm Chromium Pool</text>
+    <rect x="20" y="186" width="276" height="8" rx="4" fill="#ffffff" fill-opacity="0.10"/>
+    <rect x="20" y="186" width="214" height="8" rx="4" fill="#34d399" fill-opacity="0.85"/>
+    <text x="22" y="210" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.5" fill="#6ee7b7">6.49x warm pool · 0.2ms GraphQL inspect</text>
+  </g>
+
+  <!-- Left Hero Typography -->
+  <g transform="translate(64, 64)">
+    <!-- Eyebrow pill -->
+    <rect x="0" y="0" width="236" height="28" rx="14" fill="#34d399" fill-opacity="0.12" stroke="#34d399" stroke-opacity="0.35"/>
+    <circle cx="16" cy="14" r="4" fill="#34d399"/>
+    <text x="28" y="18" font-family="ui-sans-serif, system-ui, -apple-system, Segoe UI, sans-serif" font-size="11.5" font-weight="600" letter-spacing="0.4" fill="#a7f3d0">RESUME-BASED JOB AGENT</text>
+
+    <!-- Title -->
+    <text x="0" y="96" font-family="Georgia, 'Times New Roman', serif" font-size="68" font-weight="600" letter-spacing="-1.5" fill="#fafaf9">Calibrate</text>
+
+    <!-- Subtitle -->
+    <text x="0" y="136" font-family="ui-sans-serif, system-ui, -apple-system, Segoe UI, sans-serif" font-size="18.5" font-weight="400" fill="#d6d3d1">
+      Local PDF extraction, explainable SBERT job matching, and
+    </text>
+    <text x="0" y="162" font-family="ui-sans-serif, system-ui, -apple-system, Segoe UI, sans-serif" font-size="18.5" font-weight="400" fill="#d6d3d1">
+      approval-gated application preparation in a Liquid-Glass UI.
+    </text>
+
+    <!-- Accent divider -->
+    <rect x="0" y="184" width="420" height="1.5" fill="url(#accentLine)"/>
+
+    <!-- Feature pills -->
+    <g transform="translate(0, 202)">
+      <rect x="0" y="0" width="108" height="28" rx="14" fill="#ffffff" fill-opacity="0.07" stroke="#ffffff" stroke-opacity="0.14"/>
+      <text x="54" y="18" text-anchor="middle" font-family="ui-sans-serif, system-ui, sans-serif" font-size="11.5" font-weight="500" fill="#f5f5f4">Next.js 16</text>
+
+      <rect x="118" y="0" width="96" height="28" rx="14" fill="#ffffff" fill-opacity="0.07" stroke="#ffffff" stroke-opacity="0.14"/>
+      <text x="166" y="18" text-anchor="middle" font-family="ui-sans-serif, system-ui, sans-serif" font-size="11.5" font-weight="500" fill="#f5f5f4">FastAPI</text>
+
+      <rect x="224" y="0" width="116" height="28" rx="14" fill="#ffffff" fill-opacity="0.07" stroke="#ffffff" stroke-opacity="0.14"/>
+      <text x="282" y="18" text-anchor="middle" font-family="ui-sans-serif, system-ui, sans-serif" font-size="11.5" font-weight="500" fill="#f5f5f4">SBERT ML</text>
+
+      <rect x="350" y="0" width="132" height="28" rx="14" fill="#ffffff" fill-opacity="0.07" stroke="#ffffff" stroke-opacity="0.14"/>
+      <text x="416" y="18" text-anchor="middle" font-family="ui-sans-serif, system-ui, sans-serif" font-size="11.5" font-weight="500" fill="#f5f5f4">Liquid Glass</text>
+
+      <rect x="492" y="0" width="134" height="28" rx="14" fill="#ffffff" fill-opacity="0.07" stroke="#ffffff" stroke-opacity="0.14"/>
+      <text x="559" y="18" text-anchor="middle" font-family="ui-sans-serif, system-ui, sans-serif" font-size="11.5" font-weight="500" fill="#f5f5f4">Fail-Closed</text>
+    </g>
+  </g>
+</svg>
