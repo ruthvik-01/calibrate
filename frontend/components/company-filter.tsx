@@ -1,7 +1,6 @@
 "use client";
 import { useEffect, useId, useRef, useState } from "react";
 import { api } from "@/lib/api";
-import { GlassLayer } from "./liquid-glass";
 import { GlassInput } from "./liquid-glass/glass-input";
 
 type Company = { company: string; slug: string };
@@ -92,15 +91,15 @@ export function CompanyFilter() {
         }
       }} />
     <input type="hidden" name="company" value={resolvedCompany} />
-    {open && <div data-glass-host="" className="company-suggestions"><GlassLayer material="clear" tint={0.65} blur={10} />
+    {open && <div className="company-suggestions">
       {!loading && !error && total > suggestions.length && <p className="small muted" role="status">Showing {suggestions.length} of {total.toLocaleString()} companies. Type a name to search the full catalog.</p>}
-      <ul id={`${id}-options`} role="listbox" aria-label="Company suggestions">
+      {suggestions.length > 0 && <ul id={`${id}-options`} role="listbox" aria-label="Company suggestions">
         {suggestions.map((company, index) => <li key={company.slug} id={`${id}-option-${index}`} role="option"
           aria-selected={index === active} onMouseDown={event => event.preventDefault()}
           onMouseEnter={() => setActive(index)} onClick={() => choose(company)}>
           <span>{company.company}</span><small className="muted">{company.slug}</small>
         </li>)}
-      </ul>
+      </ul>}
       {(loading || error || !suggestions.length) && <p className="small muted" role="status">{loading ? "Searching companies…" : error || "No catalog companies found."}</p>}
     </div>}
   </div>;

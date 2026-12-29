@@ -23,7 +23,18 @@ export async function api<T>(path: string, options: RequestInit = {}): Promise<T
     if (error instanceof DOMException && error.name === "TimeoutError") throw new ApiError("The request took too long. Reload to try again; check an application's status before retrying submission.", 504, "REQUEST_TIMEOUT");
     throw error;
   }
-  const payload = await response.json() as ApiEnvelope<T>;
+  let payload: ApiEnvelope<T>;
+  try {
+    payload = await response.json() as ApiEnvelope<T>;
+  } catch {
+    throw new ApiError(
+      response.status >= 500
+        ? "The server returned an unexpected error. Please try again."
+        : "The request could not be completed. Please try again.",
+      response.status || 500,
+      response.status === 401 ? "UNAUTHENTICATED" : "REQUEST_FAILED",
+    );
+  }
   if (!response.ok || payload.error) throw new ApiError(payload.error?.message || "The request failed.", response.status, payload.error?.code || "REQUEST_FAILED");
   return payload.data as T;
 }

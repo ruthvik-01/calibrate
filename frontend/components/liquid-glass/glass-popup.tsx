@@ -73,7 +73,7 @@ const TINT = 0.6
  * 11% of the sharp page through and is a little heavier at the rim, what shows through 1.5 times
  * as vivid, and a bend that stays close to the edge.
  */
-const CARD = { tint: 0.6, darkTint: 0.6, dark: [0, 0, 0] as Rgb, blur: 10.25, frostMix: 0.89, frostEdge: 1.15, saturation: 1.5, bendCurve: 12, bendDepth: 0.7 }
+const CARD = { tint: 0.92, darkTint: 0.96, dark: [0, 0, 0] as Rgb, blur: 10.25, frostMix: 0.89, frostEdge: 1.15, saturation: 1.5, bendCurve: 12, bendDepth: 0.7 }
 /** Under a control painted in its own colour, the surface's tint covers this much. */
 const FILLED = 0.92
 /** The surface has no light of its own: this 0.3 px line draws its edge (black at 8% on light glass, white at 79% on dark), a soft CSS shadow lifts it. */
@@ -174,9 +174,11 @@ const CSS = `
 ${TEMPO_CSS}
 ${[...RIDE, '--glass-list-lit'].map((name) => `@property ${name}{syntax:'*';inherits:false}`).join('\n')}
 [data-glass-popup]{isolation:isolate;overflow:visible!important;background:transparent}
-[data-glass-popup][data-glass-off]{background:rgb(255 255 255 / .86);border:1px solid rgb(0 0 0 / .1);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px)}
-:is(.dark,[data-theme=dark]) [data-glass-popup][data-glass-off]{background:rgb(24 24 27 / .94);border-color:rgb(255 255 255 / .16);color:#f4f4f6;box-shadow:0 12px 32px rgba(0,0,0,.55)}
-@media (prefers-color-scheme:dark){:root:not([data-theme=light]) [data-glass-popup][data-glass-off]{background:rgb(24 24 27 / .94);border-color:rgb(255 255 255 / .16);color:#f4f4f6;box-shadow:0 12px 32px rgba(0,0,0,.55)}}
+[data-glass-popup][data-glass-off]{background:rgb(255 255 255 / .97);border:1px solid rgb(0 0 0 / .12);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px)}
+:is(.dark,[data-theme=dark]) [data-glass-popup][data-glass-off]{background:rgb(24 24 27 / .98);border-color:rgb(255 255 255 / .18);color:#f4f4f6;box-shadow:0 12px 32px rgba(0,0,0,.6)}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) [data-glass-popup][data-glass-off]{background:rgb(24 24 27 / .98);border-color:rgb(255 255 255 / .18);color:#f4f4f6;box-shadow:0 12px 32px rgba(0,0,0,.6)}}
+[data-glass-popup][data-open]:not([data-ending-style]) :is([role=listbox],[role=menu],[data-glass-list]){opacity:1!important}
+[data-glass-popup][data-open]:not([data-ending-style]) :is([role=option],[role=menuitem],[data-glass-item]):not([data-disabled]){opacity:1!important;translate:0 0!important}
 [data-glass-popup]:not([data-glass-off]) :is([role=listbox],[role=menu],[data-glass-list]){opacity:var(--glass-out,0)}
 [data-glass-popup]:not([data-glass-off]) :is([role=option],[role=menuitem],[data-glass-item]){--glass-in:clamp(0,calc((var(--glass-items,0) - var(--glass-i,0) * var(--glass-gap)) / var(--glass-fade)),1);opacity:calc(var(--glass-base,1) * var(--glass-in));translate:0 calc((1 - var(--glass-in)) * 6px)}
 [data-glass-popup] :is([role=option],[role=menuitem],[data-glass-item])[data-disabled]{--glass-base:.4}

@@ -1,7 +1,6 @@
 "use client";
 import { useEffect, useId, useRef, useState } from "react";
 import { api } from "@/lib/api";
-import { GlassLayer } from "./liquid-glass";
 import { GlassInput } from "./liquid-glass/glass-input";
 
 type LocationOption = { location: string; count: number };
@@ -145,29 +144,30 @@ export function LocationFilter() {
       />
       <input type="hidden" name="location" value={text.trim()} />
       {open && (
-        <div data-glass-host="" className="company-suggestions">
-          <GlassLayer material="clear" tint={0.65} blur={10} />
+        <div className="company-suggestions">
           {!loading && !error && total > suggestions.length && (
             <p className="small muted" role="status">
               Showing {suggestions.length} of {total.toLocaleString()} locations. Type to narrow.
             </p>
           )}
-          <ul id={`${id}-options`} role="listbox" aria-label="Location suggestions">
-            {suggestions.map((item, index) => (
-              <li
-                key={item.location}
-                id={`${id}-option-${index}`}
-                role="option"
-                aria-selected={index === active}
-                onMouseDown={(event) => event.preventDefault()}
-                onMouseEnter={() => setActive(index)}
-                onClick={() => choose(item.location)}
-              >
-                <span>{item.location}</span>
-                <small className="muted">{item.count.toLocaleString()} roles</small>
-              </li>
-            ))}
-          </ul>
+          {suggestions.length > 0 && (
+            <ul id={`${id}-options`} role="listbox" aria-label="Location suggestions">
+              {suggestions.map((item, index) => (
+                <li
+                  key={item.location}
+                  id={`${id}-option-${index}`}
+                  role="option"
+                  aria-selected={index === active}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onMouseEnter={() => setActive(index)}
+                  onClick={() => choose(item.location)}
+                >
+                  <span>{item.location}</span>
+                  <small className="muted">{item.count.toLocaleString()} roles</small>
+                </li>
+              ))}
+            </ul>
+          )}
           {(loading || error || !suggestions.length) && (
             <p className="small muted" role="status">
               {loading ? "Searching locations…" : error || "No matching locations found."}
