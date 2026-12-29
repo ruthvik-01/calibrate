@@ -42,11 +42,11 @@
     --space-6: 24px;
     --space-8: 32px;
 
-    /* Typography (single sans system) */
+    /* Typography (softui.md §4 & §6) */
+    --font-serif: "EB Garamond", "Cormorant Garamond", Georgia, serif;
     --font-sans: "Inter", "Plus Jakarta Sans", system-ui, sans-serif;
-    --font-serif: var(--font-sans);
     --font-ui: var(--font-sans);
-    --font-display: var(--font-sans);
+    --font-display: var(--font-serif);
 
     /* Semantic aliases mapped to Soft UI tokens */
     --canvas: var(--surface);
@@ -221,7 +221,7 @@ p {
 
 h1,
 h2 {
-    font-family: var(--font-sans);
+    font-family: var(--font-serif);
     font-weight: 500;
     line-height: 1.16;
     letter-spacing: -.02em;
@@ -237,7 +237,7 @@ h2 {
 }
 
 h3 {
-    font-family: var(--font-sans);
+    font-family: var(--font-serif);
     font-weight: 600;
     font-size: 21px;
     line-height: 1.35
@@ -333,7 +333,7 @@ dd,
     display: flex;
     align-items: center;
     flex-shrink: 0;
-    font-family: var(--font-sans);
+    font-family: var(--font-serif);
     font-size: 28px;
     font-weight: 600;
     letter-spacing: -.03em;
@@ -1095,7 +1095,7 @@ body:has(main.landing) .site-footer {
 
 .job-card h3 {
     min-height: 50px;
-    font-family: var(--font-sans);
+    font-family: var(--font-serif);
     font-size: 22px;
     font-weight: 600
 }
