@@ -508,15 +508,14 @@ export function BulkApplications({
         </div>
 
         {sbertBatch && (
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap", paddingBottom: 12, marginBottom: 12, borderBottom: "1px solid var(--hairline)" }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+          <div className="sbert-batch-bar">
+            <div className="sbert-batch-controls">
               <span className="small muted">Top SBERT</span>
               {BATCH_SIZE_PRESETS.map((preset) => (
                 <button
                   key={preset}
                   type="button"
-                  className={`button secondary small${sbertBatch.count === preset ? " is-active" : ""}`}
-                  style={{ minHeight: 30, padding: "3px 10px", fontSize: 12.5 }}
+                  className={`button secondary small sbert-preset-btn${sbertBatch.count === preset ? " is-active" : ""}`}
                   disabled={busy}
                   onClick={() => sbertBatch.onCountChange(preset)}
                 >
@@ -525,6 +524,7 @@ export function BulkApplications({
               ))}
               <input
                 name="sbert_batch_count"
+                className="sbert-batch-input"
                 aria-label="Number of top SBERT jobs to select"
                 type="number"
                 min={1}
@@ -532,13 +532,12 @@ export function BulkApplications({
                 value={sbertBatch.count}
                 disabled={busy}
                 onChange={(e) => sbertBatch.onCountChange(Math.max(1, Math.min(500, Number(e.target.value) || 1)))}
-                style={{ width: 64, minHeight: 30, padding: "3px 8px" }}
               />
               <span className="small muted">{formatBulkDuration(estimateBulkSeconds(sbertBatch.count, bulkMode))}</span>
             </div>
             <button
               type="button"
-              className="button secondary small"
+              className="button secondary small sbert-select-btn"
               disabled={busy}
               onClick={() => sbertBatch.onSelect(sbertBatch.count)}
             >
