@@ -8,7 +8,8 @@ FROM python:3.13-slim
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1 \
-    PIP_DISABLE_PIP_VERSION_CHECK=1
+    PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
 
 WORKDIR /app
 
@@ -28,7 +29,8 @@ RUN pip install -r requirements.txt \
     fi \
  && if [ "$INSTALL_BROWSER" = "true" ]; then \
       pip install -r requirements-browser.txt \
-      && python -m playwright install --with-deps chromium; \
+      && python -m playwright install --with-deps chromium \
+      && chmod -R a+rX /ms-playwright; \
     fi
 
 # Flattened one level: backend/ becomes /app, so the `app` package lands at
