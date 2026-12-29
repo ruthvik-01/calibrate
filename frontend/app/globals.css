@@ -2369,7 +2369,19 @@ body:has(main.auth-layout) .atmosphere {
 
 @media(max-width:767px) {
     html {
-        scroll-padding-top: 160px
+        scroll-padding-top: 160px;
+        overflow-x: clip
+    }
+
+    body {
+        overflow-x: clip
+    }
+
+    /* Prevent iOS Safari auto-zoom when focusing form inputs */
+    input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+    textarea,
+    select {
+        font-size: 16px
     }
 
     .container:not(.auth-layout) {
@@ -2377,22 +2389,39 @@ body:has(main.auth-layout) .atmosphere {
     }
 
     .site-header {
-        margin: 16px 16px 0;
-        top: 12px;
-        padding: 6px 14px;
-        gap: 12px;
-        min-height: 56px;
+        margin: 12px 12px 0;
+        top: 10px;
+        padding: 6px 12px;
+        gap: 8px;
+        min-height: 54px;
+        flex-wrap: nowrap;
         border-radius: var(--radius-pill)
     }
 
+    .public-header .brand {
+        position: static;
+        transform: none;
+        width: auto;
+        justify-content: flex-start
+    }
+
+    .site-header .brand,
     .brand,
     .brand img {
-        width: 92px;
-        height: 44px
+        width: auto;
+        height: 40px
     }
 
     .header-actions {
-        gap: 6px
+        gap: 6px;
+        flex-shrink: 0;
+        margin-left: auto
+    }
+
+    .header-actions .text-button {
+        padding-inline: 8px;
+        font-size: 13px;
+        white-space: nowrap
     }
 
     /* Mobile single bottom-left button + upward route menu with blurred backdrop */
@@ -2405,6 +2434,7 @@ body:has(main.auth-layout) .atmosphere {
     }
 
     .mobile-nav-trigger {
+        touch-action: manipulation;
         position: fixed;
         left: 16px;
         bottom: calc(16px + env(safe-area-inset-bottom));
@@ -2505,6 +2535,7 @@ body:has(main.auth-layout) .atmosphere {
     }
 
     .mobile-nav-drawer a {
+        touch-action: manipulation;
         display: flex;
         flex-direction: row;
         align-items: center;
@@ -3971,9 +4002,10 @@ summary:active {
 
     .app-row-meta {
         width: 100%;
-        padding-left: 28px;
+        padding-left: 0;
+        flex-wrap: wrap;
         justify-content: space-between;
-        gap: 10px;
+        gap: 8px;
     }
 
     .app-row-outcome,
