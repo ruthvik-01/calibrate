@@ -4967,3 +4967,56 @@ summary:active {
     white-space: nowrap;
   }
 }
+
+/* PC & Mobile QA fixes */
+[data-slot="command"] input::placeholder {
+  color: transparent;
+}
+
+p .inline-link {
+  display: inline;
+  min-height: 0;
+  min-width: 0;
+}
+
+.filters-expanded-row {
+  width: 100%;
+  flex: 1 0 100%;
+}
+
+.company-suggestions {
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+[role="radiogroup"] [role="radio"][aria-checked="true"] {
+  color: var(--ink);
+}
+
+:root[data-theme="dark"] [role="radiogroup"] [role="radio"][aria-checked="true"] {
+  color: #ffffff;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) [role="radiogroup"] [role="radio"][aria-checked="true"] {
+    color: #ffffff;
+  }
+}
+
+@media (max-width: 767px) {
+  .filters-expanded-row .company-filter,
+  .filters-expanded-row > label {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .bulk-actions .button {
+    white-space: nowrap;
+    padding-inline: 6px;
+  }
+
+  body:has(.mobile-nav-root) .site-footer {
+    padding-bottom: calc(88px + env(safe-area-inset-bottom));
+  }
+}
+

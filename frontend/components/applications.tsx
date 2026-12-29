@@ -139,7 +139,7 @@ export function Applications({ initialOutcome = "" }: { initialOutcome?: string 
                         : ["preparing", "approved_for_submission", "submitting"].includes(app.status)
                           ? "In progress"
                           : `${missingCount} req field${missingCount === 1 ? "" : "s"} missing`;
-                  const rightMeta = app.status === "needs_input" ? `${missingCount} req` : app.status.replaceAll("_", " ");
+                  const rightMeta = app.status === "needs_input" ? `${missingCount} req` : null;
                   return (
                     <li key={app.id} className="app-row">
                       <Link className="app-row-main" href={`/applications/${app.id}`}>
@@ -155,9 +155,11 @@ export function Applications({ initialOutcome = "" }: { initialOutcome?: string 
                         <Link className="status-link" href={`/applications/${app.id}`} aria-label={`Open ${app.job.title} (${app.status.replaceAll("_", " ")})`}>
                           <Status value={app.status} />
                         </Link>
-                        <span className="app-row-outcome">
-                          {rightMeta}
-                        </span>
+                        {rightMeta && (
+                          <span className="app-row-outcome">
+                            {rightMeta}
+                          </span>
+                        )}
                         <Link className="app-row-arrow" aria-label={`Open ${app.job.title}`} href={`/applications/${app.id}`}>→</Link>
                       </div>
                     </li>
@@ -181,7 +183,7 @@ export function Applications({ initialOutcome = "" }: { initialOutcome?: string 
       </div>
       <div className="app-toolbar-controls">
         <div className="app-toolbar-select">
-          <Select label="Outcome" value={outcome} onChange={value => { setOutcome(value); setOffset(0); }} placeholder="All outcomes" options={[{ value: "", label: "All outcomes" }, ...outcomes.map(s => ({ value: s, label: s.replaceAll("_", " ") }))]} />
+          <Select label="Outcome" value={outcome} onChange={value => { setOutcome(value); setOffset(0); }} placeholder="All outcomes" options={[{ value: "", label: "All outcomes" }, ...outcomes.map(s => ({ value: s, label: s.replaceAll("_", " ").replace(/^./, c => c.toUpperCase()) }))]} />
         </div>
         {outcome && (
           <button type="button" className="text-button small" onClick={() => { setOutcome(""); setOffset(0); }}>
@@ -385,7 +387,7 @@ export function ApplicationDetail({ applicationId, reviewMode = false }: { appli
         </section>
       )}
       <section className="panel detail-panel matte-surface" style={{ marginTop: 24 }}><h2>Activity</h2><ol className="timeline">{app.events.map((event, i) => <li key={i}><p>{event.event_type.replaceAll("_", " ")}</p><time>{new Date(event.created_at).toLocaleString()}</time>{typeof event.event_data.message === "string" && <p className="small muted">{event.event_data.message}</p>}</li>)}</ol></section>
-    </div><aside className="panel detail-panel detail-aside matte-surface"><h2>Keep track</h2><form onSubmit={e => { e.preventDefault(); void act("", { notes: notes || null, outcome: outcome || null }, "PATCH"); }}><label style={{ marginTop: 20 }}>Outcome<Select label="Outcome" value={outcome} onChange={setOutcome} placeholder="Not recorded" options={[{ value: "", label: "Not recorded" }, ...outcomes.map(value => ({ value, label: value.replaceAll("_", " ") }))]} /></label><label style={{ marginTop: 20 }}>Notes<textarea name="notes" value={notes} maxLength={10000} onChange={e => setNotes(e.target.value)} placeholder="Interview dates, follow-ups, useful details…" /></label><button type="submit" className="button secondary full" disabled={busy}>Save tracking</button></form>
+    </div><aside className="panel detail-panel detail-aside matte-surface"><h2>Keep track</h2><form onSubmit={e => { e.preventDefault(); void act("", { notes: notes || null, outcome: outcome || null }, "PATCH"); }}><label style={{ marginTop: 20 }}>Outcome<Select label="Outcome" value={outcome} onChange={setOutcome} placeholder="Not recorded" options={[{ value: "", label: "Not recorded" }, ...outcomes.map(value => ({ value, label: value.replaceAll("_", " ").replace(/^./, c => c.toUpperCase()) }))]} /></label><label style={{ marginTop: 20 }}>Notes<textarea name="notes" value={notes} maxLength={10000} onChange={e => setNotes(e.target.value)} placeholder="Interview dates, follow-ups, useful details…" /></label><button type="submit" className="button secondary full" disabled={busy}>Save tracking</button></form>
         {app.submission_method && <Notice>Submission recorded via {app.submission_method}. {app.submitted_at && new Date(app.submitted_at).toLocaleDateString()}</Notice>}
         {!["submitted", "cancelled", "submitting", "preparing"].includes(app.status) && <div style={{ marginTop: 24 }}><label className="check-label small"><input name="submitted_manually" type="checkbox" checked={manual} onChange={e => setManual(e.target.checked)} />I submitted this application myself on the employer site.</label><button type="button" className="button secondary full" disabled={!manual || busy} onClick={() => act("", { submitted_manually: true }, "PATCH")}>Record manual submission</button><button className="text-button" style={{ marginTop: 20 }} disabled={busy} onClick={() => act("", { cancel: true }, "PATCH")}>Cancel this application</button></div>}
       </aside></div>

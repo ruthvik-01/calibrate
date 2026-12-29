@@ -82,7 +82,7 @@ export function GlassSelect({ label, showLabel = true, ariaLabel, options, value
         data-glass-skip=""
         sideOffset={8}
         onClick={(e) => e.stopPropagation()}
-        className="rounded-3xl p-1.5 text-[15px] text-neutral-900 dark:text-white outline-none data-[glass-tone=dark]:text-white data-[glass-tone=light]:text-neutral-900"
+        className="rounded-3xl border border-black/10 bg-white/97 p-1.5 text-[15px] text-neutral-900 shadow-lg backdrop-blur-md outline-none dark:border-white/15 dark:bg-zinc-900/98 dark:text-neutral-100 data-[glass-tone=dark]:text-neutral-100 data-[glass-tone=light]:text-neutral-900"
       >
         <GlassPopupSurface popup={popup} />
         <SelectList className="flex max-h-[min(20rem,50dvh)] flex-col gap-0.5 overflow-y-auto overscroll-contain rounded-xl outline-none">
