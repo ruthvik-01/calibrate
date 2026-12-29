@@ -509,8 +509,11 @@ export function BulkApplications({
 
         {sbertBatch && (
           <div className="sbert-batch-bar">
-            <div className="sbert-batch-controls">
+            <div className="sbert-batch-head">
               <span className="small muted">Top SBERT</span>
+              <span className="small muted">{formatBulkDuration(estimateBulkSeconds(sbertBatch.count, bulkMode))}</span>
+            </div>
+            <div className="sbert-presets">
               {BATCH_SIZE_PRESETS.map((preset) => (
                 <button
                   key={preset}
@@ -522,6 +525,8 @@ export function BulkApplications({
                   {preset}
                 </button>
               ))}
+            </div>
+            <div className="sbert-custom-row">
               <input
                 name="sbert_batch_count"
                 className="sbert-batch-input"
@@ -533,16 +538,15 @@ export function BulkApplications({
                 disabled={busy}
                 onChange={(e) => sbertBatch.onCountChange(Math.max(1, Math.min(500, Number(e.target.value) || 1)))}
               />
-              <span className="small muted">{formatBulkDuration(estimateBulkSeconds(sbertBatch.count, bulkMode))}</span>
+              <button
+                type="button"
+                className="button secondary small sbert-select-btn"
+                disabled={busy}
+                onClick={() => sbertBatch.onSelect(sbertBatch.count)}
+              >
+                Select top {sbertBatch.count}
+              </button>
             </div>
-            <button
-              type="button"
-              className="button secondary small sbert-select-btn"
-              disabled={busy}
-              onClick={() => sbertBatch.onSelect(sbertBatch.count)}
-            >
-              Select top {sbertBatch.count}
-            </button>
           </div>
         )}
 

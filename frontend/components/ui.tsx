@@ -51,7 +51,6 @@ export function Header() {
   const router = useRouter();
   const { user, clearForLogout } = useSession();
   const [error, setError] = useState("");
-  const [navOpen, setNavOpen] = useState(false);
   const [pendingHref, setPendingHref] = useState<string | null>(null);
   const navRef = useRef<HTMLElement | null>(null);
   const [indicator, setIndicator] = useState<{ left: number; width: number; ready: boolean; animate: boolean }>({
@@ -61,13 +60,7 @@ export function Header() {
     animate: false,
   });
 
-  useEffect(() => { setNavOpen(false); setPendingHref(null); }, [path]);
-  useEffect(() => {
-    if (!navOpen) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setNavOpen(false); };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [navOpen]);
+  useEffect(() => { setPendingHref(null); }, [path]);
 
   async function logout() {
     try { await api("/auth/logout", { method: "POST", body: "{}" }); clearForLogout(); router.push("/"); }
@@ -139,28 +132,22 @@ export function Header() {
       )}
     </div>
   </header>
-  {user && !publicPage && <div className={`mobile-nav-root${navOpen ? " is-open" : ""}`}>
-    <div className="mobile-nav-backdrop" onClick={() => setNavOpen(false)} aria-hidden="true" />
-    <button
-      type="button"
-      data-glass-host=""
-      className="mobile-nav-trigger"
-      aria-expanded={navOpen}
-      aria-controls="calibrate-mobile-nav-links"
-      aria-label="Open navigation menu"
-      onClick={() => setNavOpen(open => !open)}
-    >
-      <GlassLayer material="clear" tint={0.18} blur={8} />
-      {activeItem[2]}
-      <span>{activeItem[1]}</span>
-      <svg className="mobile-nav-chevron" aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m18 15-6-6-6 6" /></svg>
-    </button>
-    <nav id="calibrate-mobile-nav-links" aria-label="Mobile navigation" aria-hidden={!navOpen} data-glass-host="" className="mobile-nav-drawer">
-      <GlassLayer material="clear" tint={0.6} blur={10} />
-      {NAV_ITEMS.map(([href, text, icon]) =>
-        <Link key={href} href={href} tabIndex={navOpen ? undefined : -1} aria-current={path.startsWith(href) ? "page" : undefined} onClick={() => setNavOpen(false)}>{icon}<span>{text}</span></Link>)}
+  {user && !publicPage && (
+    <nav aria-label="Mobile navigation" className="mobile-bottom-nav">
+      {NAV_ITEMS.map(([href, text, icon]) => (
+        <Link
+          key={href}
+          href={href}
+          className="mobile-bottom-nav-item"
+          aria-current={activeHref === href ? "page" : undefined}
+          onClick={() => { if (!path.startsWith(href)) setPendingHref(href); }}
+        >
+          {icon}
+          <span>{text}</span>
+        </Link>
+      ))}
     </nav>
-  </div>}
+  )}
   {error && <div className="container"><Notice kind="error">{error}</Notice></div>}</>;
 }
 export function LandingActions() {

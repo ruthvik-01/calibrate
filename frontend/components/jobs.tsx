@@ -226,7 +226,7 @@ export function Jobs({ initialTab = "all" }: { initialTab?: "all" | "matches" })
       </form>
     ) :
       (
-        <div className="filters minimal-search-card">
+        <div className="filters minimal-search-card match-method-card">
           <div style={{ margin: 0, flex: 1 }}>
             <p className="small muted" style={{ margin: 0 }}>Matching method</p>
             <p style={{ margin: "4px 0 0", fontWeight: 500 }}>

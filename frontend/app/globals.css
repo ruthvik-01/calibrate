@@ -4524,7 +4524,7 @@ summary:active {
 :root[data-theme="dark"] .match-score::before,
 :root[data-theme="dark"] .nav-indicator::before,
 :root[data-theme="dark"] .wf-step-num::before {
-    background: linear-gradient(180deg, rgba(255, 255, 255, 0.2) 0%, rgba(255, 255, 255, 0.02) 100%);
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.04) 0%, transparent 100%);
 }
 
 :root[data-theme="dark"] .button.primary {
@@ -4560,7 +4560,7 @@ summary:active {
     :root:not([data-theme="light"]) .match-score::before,
     :root:not([data-theme="light"]) .nav-indicator::before,
     :root:not([data-theme="light"]) .wf-step-num::before {
-        background: linear-gradient(180deg, rgba(255, 255, 255, 0.2) 0%, rgba(255, 255, 255, 0.02) 100%);
+        background: linear-gradient(180deg, rgba(255, 255, 255, 0.04) 0%, transparent 100%);
     }
 
     :root:not([data-theme="light"]) .button.primary {
@@ -4716,6 +4716,10 @@ summary:active {
   transform: translateY(-1px);
 }
 
+.mobile-bottom-nav {
+  display: none;
+}
+
 .sbert-batch-bar {
   display: flex;
   align-items: center;
@@ -4727,11 +4731,12 @@ summary:active {
   border-bottom: 1px solid var(--hairline);
 }
 
-.sbert-batch-controls {
+.sbert-batch-head,
+.sbert-presets,
+.sbert-custom-row {
   display: flex;
   align-items: center;
   gap: 6px;
-  flex-wrap: wrap;
 }
 
 .sbert-preset-btn {
@@ -4747,13 +4752,62 @@ summary:active {
 }
 
 @media (max-width: 767px) {
-  body:has(.mobile-nav-root) {
-    padding-bottom: calc(96px + env(safe-area-inset-bottom));
+  .mobile-bottom-nav {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 55;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 4px;
+    padding: 6px 8px calc(8px + env(safe-area-inset-bottom));
+    background: var(--header-fill);
+    -webkit-backdrop-filter: blur(20px) saturate(160%);
+    backdrop-filter: blur(20px) saturate(160%);
+    border-top: 1px solid var(--hairline);
+  }
+
+  .mobile-bottom-nav-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    min-height: 48px;
+    padding: 6px 4px;
+    border-radius: 14px;
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--text-muted);
+    text-decoration: none;
+    touch-action: manipulation;
+    transition: color 150ms ease, background 150ms ease;
+  }
+
+  .mobile-bottom-nav-item[aria-current="page"] {
+    color: var(--text);
+    font-weight: 600;
+    background: var(--neutral-soft);
+  }
+
+  body:has(.mobile-bottom-nav) {
+    padding-bottom: calc(84px + env(safe-area-inset-bottom));
+  }
+
+  .workspace {
+    padding-top: 14px;
+  }
+
+  .page-heading {
+    gap: 8px;
+    margin-bottom: 14px;
   }
 
   .minimal-tabs {
     width: 100%;
     max-width: 100%;
+    margin-bottom: 14px;
     justify-content: space-between;
   }
 
@@ -4767,22 +4821,71 @@ summary:active {
     gap: 4px;
   }
 
+  .detail-panel {
+    padding: 16px;
+    border-radius: 18px;
+  }
+
+  .job-card {
+    padding: 16px;
+    border-radius: 18px;
+  }
+
+  .match-method-card {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+    padding: 14px 16px;
+  }
+
+  .match-method-card button {
+    width: 100%;
+    min-height: 42px;
+    justify-content: center;
+  }
+
+  .sbert-batch-bar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .sbert-batch-head {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .sbert-presets {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+  }
+
   .sbert-preset-btn {
+    width: 100%;
     min-height: 40px;
-    min-width: 40px;
-    padding: 6px 12px;
+    padding: 6px 8px;
     font-size: 13px;
+    justify-content: center;
+  }
+
+  .sbert-custom-row {
+    width: 100%;
+    gap: 8px;
   }
 
   .sbert-batch-input {
-    min-height: 40px;
     width: 72px;
+    min-height: 40px;
+    flex-shrink: 0;
+    text-align: center;
     font-size: 16px;
   }
 
   .sbert-select-btn {
-    width: 100%;
-    min-height: 42px;
+    flex: 1;
+    min-height: 40px;
     justify-content: center;
   }
 
