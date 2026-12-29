@@ -4663,3 +4663,20 @@ summary:active {
     color: var(--text-muted);
     font-weight: 400;
 }
+
+.status-link {
+  display: inline-flex;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.status-link .status,
+.status-link .agent-step-pill {
+  transition: transform 0.15s ease, filter 0.15s ease;
+}
+
+.status-link:hover .status,
+.status-link:hover .agent-step-pill {
+  filter: brightness(1.08);
+  transform: translateY(-1px);
+}

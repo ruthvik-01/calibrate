@@ -150,21 +150,33 @@ export function BulkApplications({
                 </div>
                 <div className="bulk-result-actions">
                   {result.active ? (
-                    <span className="agent-step-pill is-running">
-                      <span className="spinner" aria-hidden="true" />
-                      {live?.stage ? live.stage.replaceAll("_", " ") : "running"}
-                    </span>
+                    app ? (
+                      <Link className="status-link" href={`/applications/${app.id}`} aria-label={`Open ${result.job.title} (${live?.stage ? live.stage.replaceAll("_", " ") : "running"})`}>
+                        <span className="agent-step-pill is-running">
+                          <span className="spinner" aria-hidden="true" />
+                          {live?.stage ? live.stage.replaceAll("_", " ") : "running"}
+                        </span>
+                      </Link>
+                    ) : (
+                      <span className="agent-step-pill is-running">
+                        <span className="spinner" aria-hidden="true" />
+                        {live?.stage ? live.stage.replaceAll("_", " ") : "running"}
+                      </span>
+                    )
                   ) : result.queued ? (
-                    <span className="agent-step-pill">queued</span>
+                    app ? (
+                      <Link className="status-link" href={`/applications/${app.id}`} aria-label={`Open ${result.job.title} (queued)`}>
+                        <span className="agent-step-pill">queued</span>
+                      </Link>
+                    ) : (
+                      <span className="agent-step-pill">queued</span>
+                    )
                   ) : app ? (
-                    <Status value={app.status} />
+                    <Link className="status-link" href={`/applications/${app.id}`} aria-label={`Open ${result.job.title} (${app.status.replaceAll("_", " ")})`}>
+                      <Status value={app.status} />
+                    </Link>
                   ) : (
                     <span className="agent-step-pill is-error">failed</span>
-                  )}
-                  {app && (
-                    <Link className="checklist-link" href={`/applications/${app.id}`}>
-                      Open →
-                    </Link>
                   )}
                 </div>
               </div>
@@ -363,7 +375,13 @@ export function BulkApplications({
                   </span>
                 </div>
                 <div className="bulk-result-actions">
-                  <Status value="ready_for_review" />
+                  {result.application ? (
+                    <Link className="status-link" href={`/applications/${result.application.id}`} aria-label={`Open ${result.job.title} (ready for review)`}>
+                      <Status value="ready_for_review" />
+                    </Link>
+                  ) : (
+                    <Status value="ready_for_review" />
+                  )}
                   {showAutomaticControls && !blocker && (
                     <label className="bulk-hold-toggle">
                       <input
@@ -378,11 +396,6 @@ export function BulkApplications({
                       />
                       <span>Hold</span>
                     </label>
-                  )}
-                  {result.application && (
-                    <Link className="checklist-link" href={`/applications/${result.application.id}`}>
-                      Open →
-                    </Link>
                   )}
                 </div>
               </div>
@@ -464,6 +477,16 @@ export function BulkApplications({
 
   const pendingPreparedCount = trackedResults.filter(
     (r) => r.application && ["needs_input", "ready_for_review"].includes(r.application.status),
+  ).length;
+  const unpreparedSelectedCount = Object.values(selected).filter(
+    (job) =>
+      run.results[job.id]?.stage !== "submit" &&
+      !["preparing", "approved_for_submission", "submitting", "submitted", "cancelled", "verification_failed"].includes(
+        run.results[job.id]?.application?.status || "",
+      ) &&
+      (bulkMode === "automatic" ||
+        !run.results[job.id]?.application ||
+        !!run.results[job.id]?.error),
   ).length;
 
   return (
@@ -555,14 +578,27 @@ export function BulkApplications({
             >
               Select visible
             </button>
-            <button
-              type="button"
-              className="button primary small"
-              disabled={busy || !selectedCount}
-              onClick={() => void prepareBulk(false, bulkMode === "automatic")}
-            >
-              {bulkMode === "automatic" ? "Start automatic" : "Prepare selected"}
-            </button>
+            {!run.running && pendingPreparedCount > 0 && unpreparedSelectedCount === 0 ? (
+              <Link className="button primary small" href="/applications">
+                Req fields ({pendingPreparedCount})
+              </Link>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  className="button primary small"
+                  disabled={busy || !selectedCount}
+                  onClick={() => void prepareBulk(false, bulkMode === "automatic")}
+                >
+                  {bulkMode === "automatic" ? "Start automatic" : "Prepare selected"}
+                </button>
+                {!run.running && pendingPreparedCount > 0 && (
+                  <Link className="button secondary small" href="/applications">
+                    Req fields ({pendingPreparedCount})
+                  </Link>
+                )}
+              </>
+            )}
             {selectedResults.some((result) => result.error && result.stage !== "submit") && (
               <button
                 type="button"
@@ -609,7 +645,7 @@ export function BulkApplications({
         <Notice>
           {pendingPreparedCount} prepared application{pendingPreparedCount === 1 ? "" : "s"} need required answers or final review.{" "}
           <Link className="inline-link" href="/applications">
-            Complete on Applications →
+            Req fields →
           </Link>
         </Notice>
       )}

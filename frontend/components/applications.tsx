@@ -152,7 +152,9 @@ export function Applications({ initialOutcome = "" }: { initialOutcome?: string 
                         </div>
                       </Link>
                       <div className="app-row-meta">
-                        <Status value={app.status} />
+                        <Link className="status-link" href={`/applications/${app.id}`} aria-label={`Open ${app.job.title} (${app.status.replaceAll("_", " ")})`}>
+                          <Status value={app.status} />
+                        </Link>
                         <span className="app-row-outcome">
                           {rightMeta}
                         </span>
@@ -204,7 +206,9 @@ export function Applications({ initialOutcome = "" }: { initialOutcome?: string 
                   </div>
                 </Link>
                 <div className="app-row-meta">
-                  <Status value={app.status} />
+                  <Link className="status-link" href={`/applications/${app.id}`} aria-label={`Open ${app.job.title} (${app.status.replaceAll("_", " ")})`}>
+                    <Status value={app.status} />
+                  </Link>
                   {app.has_filled_screenshot && (
                     <Link className="badge" href={`/applications/${app.id}#snapshot`} style={{ textDecoration: "none" }}>
                       Snapshot
