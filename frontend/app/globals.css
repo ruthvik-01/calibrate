@@ -4881,12 +4881,13 @@ summary:active {
 @media (max-width: 767px) {
   .site-header,
   .site-header:not(.public-header) {
-    display: grid;
-    grid-template-columns: 1fr auto 1fr;
+    display: flex;
     align-items: center;
+    justify-content: space-between;
+    position: sticky;
     gap: 6px;
     padding: 6px 12px;
-    min-height: 54px;
+    min-height: 56px;
     flex-wrap: nowrap;
   }
 
@@ -4894,7 +4895,7 @@ summary:active {
   .header-theme-left:not(.is-public) {
     display: inline-flex;
     align-items: center;
-    justify-self: start;
+    flex-shrink: 0;
   }
 
   .header-theme-right {
@@ -4904,34 +4905,37 @@ summary:active {
   .site-header .brand,
   .site-header:not(.public-header) .brand,
   .public-header .brand {
-    position: static;
-    transform: none;
+    position: absolute;
+    left: 50%;
+    transform: translateX(-50%);
     width: auto;
     min-width: 0;
     height: 40px;
     padding: 0;
-    font-size: 20px;
-    justify-self: center;
+    font-size: 24px;
+    letter-spacing: -0.02em;
+    display: inline-flex;
+    align-items: center;
     justify-content: center;
+    pointer-events: auto;
   }
 
   .site-header .header-actions,
   .site-header:not(.public-header) .header-actions {
-    justify-self: end;
-    margin-left: 0;
+    margin-left: auto;
     gap: 4px;
     flex-shrink: 0;
   }
 
   .header-actions .avatar {
-    width: 34px;
-    height: 34px;
-    font-size: 13px;
+    width: 30px;
+    height: 30px;
+    font-size: 12px;
   }
 
   .header-actions .text-button {
-    padding-inline: 6px;
-    font-size: 13px;
+    padding-inline: 4px;
+    font-size: 12px;
     white-space: nowrap;
   }
 }
