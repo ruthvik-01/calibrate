@@ -5,7 +5,6 @@ import "./globals.css";
 import { SessionProvider } from "@/components/session";
 import { BulkRunProvider } from "@/components/bulk-run";
 import { Header } from "@/components/ui";
-import { Atmosphere } from "@/components/atmosphere";
 import { GlassStyles } from "@/components/liquid-glass";
 import { MotionProvider } from "@/components/route-motion";
 import { THEME_BOOTSTRAP } from "@/lib/theme";
@@ -35,7 +34,6 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       </head>
       <body>
         <GlassStyles />
-        <Atmosphere />
         <SessionProvider><BulkRunProvider><MotionProvider><a className="skip-link" href="#main-content">Skip to content</a><Header /><div id="main-content">{children}</div><footer className="site-footer"><span className="footer-wordmark">Calibrate</span><span>Review before submitting.</span></footer></MotionProvider></BulkRunProvider></SessionProvider>
       </body>
     </html>
