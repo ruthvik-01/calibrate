@@ -11,7 +11,7 @@ import { useMobileGlass } from "@/lib/use-mobile-glass";
 import { GlassButton, GlassLayer, GlassTabs } from "./liquid-glass";
 import { scrollToHowItWorks } from "./how-it-works-flow";
 
-function ThemeToggle() {
+function ThemeToggle({ withId = true }: { withId?: boolean }) {
   const [theme, setTheme] = useState<Theme | null>(null);
   useEffect(() => {
     const media = window.matchMedia("(prefers-color-scheme: dark)");
@@ -20,7 +20,7 @@ function ThemeToggle() {
     media.addEventListener("change", sync);
     return () => media.removeEventListener("change", sync);
   }, []);
-  return <button id="calibrate-theme-toggle" type="button" data-glass-host="" className="text-button theme-toggle"
+  return <button id={withId ? "calibrate-theme-toggle" : undefined} type="button" data-glass-host="" className="text-button theme-toggle"
     aria-label="Dark theme" aria-pressed={theme === null ? undefined : theme === "dark"}
     disabled={theme === null} onClick={() => {
       const next = theme === "dark" ? "light" : "dark";
@@ -100,7 +100,7 @@ export function Header() {
 
   return <><header data-glass-host="" className={`site-header${publicPage ? " public-header" : ""}`}>
     <GlassLayer material="clear" tint={0.18} blur={8} />
-    {publicPage && <ThemeToggle />}
+    <span className={`header-theme-left${publicPage ? " is-public" : ""}`}><ThemeToggle withId={publicPage} /></span>
     <Link href={user ? "/home" : "/"} className="brand" aria-label="Calibrate home">Calibrate</Link>
     {user && !publicPage && <nav ref={navRef} aria-label="Main navigation" className="nav-links">
       <span
@@ -128,7 +128,7 @@ export function Header() {
     </nav>}
     <div className="header-actions">
       {user && !publicPage && <RunIndicator />}
-      {!publicPage && <ThemeToggle />}
+      {!publicPage && <span className="header-theme-right"><ThemeToggle withId /></span>}
       {user ? (
         <>
           <Link className="avatar" href="/profile" aria-label="Edit profile">{user.email[0].toUpperCase()}</Link>

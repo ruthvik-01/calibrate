@@ -4867,3 +4867,71 @@ summary:active {
     justify-content: center;
   }
 }
+
+.header-theme-left:not(.is-public) {
+  display: none;
+}
+
+.header-theme-left.is-public,
+.header-theme-right {
+  display: inline-flex;
+  align-items: center;
+}
+
+@media (max-width: 767px) {
+  .site-header,
+  .site-header:not(.public-header) {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 12px;
+    min-height: 54px;
+    flex-wrap: nowrap;
+  }
+
+  .header-theme-left,
+  .header-theme-left:not(.is-public) {
+    display: inline-flex;
+    align-items: center;
+    justify-self: start;
+  }
+
+  .header-theme-right {
+    display: none;
+  }
+
+  .site-header .brand,
+  .site-header:not(.public-header) .brand,
+  .public-header .brand {
+    position: static;
+    transform: none;
+    width: auto;
+    min-width: 0;
+    height: 40px;
+    padding: 0;
+    font-size: 20px;
+    justify-self: center;
+    justify-content: center;
+  }
+
+  .site-header .header-actions,
+  .site-header:not(.public-header) .header-actions {
+    justify-self: end;
+    margin-left: 0;
+    gap: 4px;
+    flex-shrink: 0;
+  }
+
+  .header-actions .avatar {
+    width: 34px;
+    height: 34px;
+    font-size: 13px;
+  }
+
+  .header-actions .text-button {
+    padding-inline: 6px;
+    font-size: 13px;
+    white-space: nowrap;
+  }
+}
