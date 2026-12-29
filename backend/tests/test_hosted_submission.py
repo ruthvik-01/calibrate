@@ -3,8 +3,6 @@ import copy
 import os
 
 import pytest
-pytest.importorskip("playwright.async_api")
-from playwright.async_api import async_playwright
 
 from app.adapters import ashby_hosted
 from app.core.errors import AppError
@@ -13,6 +11,8 @@ from test_applications import FORM, flow
 
 @pytest.mark.skipif(os.environ.get("CALIBRATE_BROWSER_TESTS") != "1", reason="Isolated Chromium fixture.")
 async def test_blank_consent_title_uses_public_name_and_preserves_question():
+    from playwright.async_api import async_playwright
+
     async with async_playwright() as driver:
         browser = await driver.chromium.launch(headless=True)
         try:
@@ -33,6 +33,8 @@ async def test_blank_consent_title_uses_public_name_and_preserves_question():
 
 @pytest.mark.skipif(os.environ.get("CALIBRATE_BROWSER_TESTS") != "1", reason="Isolated Chromium fixture.")
 async def test_required_boolean_question_can_be_answered_no():
+    from playwright.async_api import async_playwright
+
     async with async_playwright() as driver:
         browser = await driver.chromium.launch(headless=True)
         try:
@@ -78,6 +80,8 @@ async def test_supported_hosted_snapshot_uses_existing_approval_boundary(client,
 
 @pytest.mark.skipif(os.environ.get("CALIBRATE_BROWSER_TESTS") != "1", reason="Isolated Chromium fixture.")
 async def test_action_nonces_do_not_change_review_hash_but_action_meaning_does():
+    from playwright.async_api import async_playwright
+
     async with async_playwright() as driver:
         browser = await driver.chromium.launch(headless=True)
         try:
@@ -367,3 +371,221 @@ async def test_location_value_expands_common_state_and_country_abbreviations(mon
     assert (await hosted_submission.location_value(None, None, noop, {}, "New York, NY"))["providerLocationId"] == "usa/new_york/new_york_city"
     assert (await hosted_submission.location_value(None, None, noop, {}, "London, UK"))["providerLocationId"] == "uk/england/london"
     assert (await hosted_submission.location_value(None, None, noop, {}, "+ Vijayawada, India"))["providerLocationId"] == "india/andhra_pradesh/vijayawada"
+
+
+async def test_hosted_submit_skips_screenshot_when_disabled_and_overlaps_recaptcha_reload(monkeypatch):
+    from types import SimpleNamespace
+    from app.adapters import ashby_hosted, hosted_submission
+    from app.core.config import get_settings
+
+    settings = get_settings()
+    monkeypatch.setattr(settings, "browser_capture_screenshot", False)
+
+    events = []
+    base_form = {
+        "id": "render-1",
+        "sourceFormDefinitionId": "def-1",
+        "formControls": [{"identifier": "nonce-1", "title": "Submit"}],
+        "sections": [
+            {
+                "fieldEntries": [
+                    {
+                        "field": {"path": "name", "type": "String"},
+                        "fieldValue": {"value": None},
+                    }
+                ]
+            }
+        ],
+    }
+    updated_form = copy.deepcopy(base_form)
+    updated_form["sections"][0]["fieldEntries"][0]["fieldValue"]["value"] = "Candidate One"
+
+    schema = {
+        "version": "ashby-hosted-v1",
+        "definition_id": "def-1",
+        "manual_submission_required": False,
+        "submission_transport": "ashby-hosted-v2",
+        "schema_contract_version": "stable-actions-v1",
+        "form_controls": [{"definition_id": "def-1", "controls": [{"title": "Submit"}]}],
+        "notice_id": None,
+        "fields": [
+            {
+                "field_key": "name",
+                "name": "name",
+                "label": "Full Name",
+                "input_type": "text",
+                "required": True,
+                "source_locator": '[data-field-path="name"]',
+                "options": [],
+                "control_kind": "plain",
+                "help_text": None,
+                "hosted_type": "String",
+                "form_index": 0,
+                "rpc_supported": True,
+                "selectable_values": [],
+                "location_types": None,
+            }
+        ],
+    }
+
+    async def fake_schema(page):
+        return copy.deepcopy(schema)
+
+    async def fake_rpc(page, gate, authorize, op, variables):
+        events.append(f"rpc:{op}")
+        return {"setFormValue": copy.deepcopy(updated_form)}
+
+    screenshot_called = []
+
+    async def fake_screenshot(*args, **kwargs):
+        screenshot_called.append(True)
+        return b"png"
+
+    monkeypatch.setattr(ashby_hosted, "schema", fake_schema)
+    monkeypatch.setattr(hosted_submission, "rpc", fake_rpc)
+    monkeypatch.setattr(hosted_submission, "_capture_company_form_screenshot", fake_screenshot)
+
+    listeners = {}
+
+    class FakeLocator:
+        async def click(self):
+            events.append("click")
+            permit = gate["permit"]
+            permit.consumed = True
+            permit.request = SimpleNamespace(url=permit.action)
+
+            class FakeResponse:
+                status = 200
+                request = permit.request
+
+                async def json(self):
+                    return {"data": {"submitApplicationFormAction": {"applicationFormResult": {"__typename": "FormSubmitSuccess"}}}}
+
+            await listeners["response"](FakeResponse())
+
+    class FakePage:
+        _calibrate_hosted_forms = [base_form]
+
+        async def evaluate(self, script, *args):
+            if "window.__calibrateRecaptchaReady =" in script:
+                events.append("recaptcha_start")
+            elif "window.__calibrateRecaptchaReady ?? false" in script:
+                events.append("recaptcha_await")
+                return True
+            return None
+
+        def on(self, event, handler):
+            listeners[event] = handler
+
+        def remove_listener(self, event, handler):
+            listeners.pop(event, None)
+
+        def locator(self, selector):
+            return FakeLocator()
+
+    async def fake_authorize(snap):
+        events.append("authorize")
+
+    adapter = SimpleNamespace(app_id="app-1", authorize=fake_authorize, load_resume=None)
+    gate = {"approved": False, "sealed": False, "permit": None, "authorize": None}
+    snapshot = {"schema": copy.deepcopy(schema), "answers": {"name": "Candidate One"}, "resume_id": None}
+
+    evidence = await hosted_submission.submit(
+        adapter, FakePage(), gate, "https://jobs.ashbyhq.com/acme/role-1/application", snapshot
+    )
+    assert evidence["verified"] is True
+    assert "filled_screenshot_bytes" not in evidence
+    assert screenshot_called == []
+    # Verify ordering: initial authorize -> non-blocking recaptcha_start -> rpc -> recaptcha_await -> authorize -> click
+    assert events == [
+        "authorize",
+        "recaptcha_start",
+        "rpc:ApiSetFormValue",
+        "recaptcha_await",
+        "authorize",
+        "click",
+    ]
+
+
+async def test_hosted_submit_aborts_before_recaptcha_await_and_final_permit_when_audit_fails(monkeypatch):
+    from types import SimpleNamespace
+    from app.adapters import ashby_hosted, hosted_submission
+
+    events = []
+    base_form = {
+        "id": "render-1",
+        "sourceFormDefinitionId": "def-1",
+        "formControls": [{"identifier": "nonce-1", "title": "Submit"}],
+        "sections": [
+            {
+                "fieldEntries": [
+                    {"field": {"path": "name", "type": "String"}, "fieldValue": {"value": None}}
+                ]
+            }
+        ],
+    }
+    tampered_form = copy.deepcopy(base_form)
+    tampered_form["formControls"][0]["title"] = "Tampered"
+    tampered_form["sections"][0]["fieldEntries"][0]["fieldValue"]["value"] = "Candidate One"
+
+    schema = {
+        "version": "ashby-hosted-v1",
+        "definition_id": "def-1",
+        "manual_submission_required": False,
+        "submission_transport": "ashby-hosted-v2",
+        "schema_contract_version": "stable-actions-v1",
+        "form_controls": [{"definition_id": "def-1", "controls": [{"title": "Submit"}]}],
+        "notice_id": None,
+        "fields": [
+            {
+                "field_key": "name",
+                "name": "name",
+                "label": "Full Name",
+                "input_type": "text",
+                "required": True,
+                "source_locator": '[data-field-path="name"]',
+                "options": [],
+                "control_kind": "plain",
+                "help_text": None,
+                "hosted_type": "String",
+                "form_index": 0,
+                "rpc_supported": True,
+                "selectable_values": [],
+                "location_types": None,
+            }
+        ],
+    }
+
+    async def fake_schema(page):
+        return copy.deepcopy(schema)
+
+    async def fake_rpc(page, gate, authorize, op, variables):
+        events.append("rpc")
+        return {"setFormValue": copy.deepcopy(tampered_form)}
+
+    monkeypatch.setattr(ashby_hosted, "schema", fake_schema)
+    monkeypatch.setattr(hosted_submission, "rpc", fake_rpc)
+
+    class FakePage:
+        _calibrate_hosted_forms = [base_form]
+
+        async def evaluate(self, script, *args):
+            if "window.__calibrateRecaptchaReady =" in script:
+                events.append("recaptcha_start")
+            elif "window.__calibrateRecaptchaReady ?? false" in script:
+                events.append("recaptcha_await")
+
+    async def fake_authorize(snap):
+        events.append("authorize")
+
+    adapter = SimpleNamespace(app_id="app-1", authorize=fake_authorize, load_resume=None)
+    gate = {"approved": False, "sealed": False, "permit": None, "authorize": None}
+    snapshot = {"schema": copy.deepcopy(schema), "answers": {"name": "Candidate One"}, "resume_id": None}
+
+    with pytest.raises(AppError) as exc:
+        await hosted_submission.submit(
+            adapter, FakePage(), gate, "https://jobs.ashbyhq.com/acme/role-1/application", snapshot
+        )
+    assert exc.value.code == "CONFLICT"
+    assert events == ["authorize", "recaptcha_start", "rpc"]
+    assert gate["permit"] is None

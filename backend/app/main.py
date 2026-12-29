@@ -68,6 +68,12 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             worker_task.cancel()
             with suppress(asyncio.CancelledError):
                 await worker_task
+        try:
+            from app.adapters.browser_pool import close_all_browser_pools
+
+            await close_all_browser_pools()
+        except Exception:
+            logger.warning("browser_pool_shutdown_failed", exc_info=True)
         if worker_engine is not None:
             await worker_engine.dispose()
         await engine.dispose()

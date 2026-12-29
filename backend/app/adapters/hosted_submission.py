@@ -15,6 +15,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 from app.adapters.native_submission import FileProof, SubmissionPermit
+from app.core.config import get_settings
 from app.core.errors import AppError
 from app.ml.scoring import digest
 from app.services.agent_telemetry import set_stage
@@ -387,7 +388,7 @@ async def submit(adapter, page, gate, url, snapshot):
     from app.adapters import ashby_hosted
 
     observed = await ashby_hosted.schema(page)
-    if not ashby_hosted.automatic_supported(observed) or digest(observed) != digest(snapshot["schema"]):
+    if not ashby_hosted.automatic_supported(observed) or not ashby_hosted.schemas_match(page, observed, snapshot["schema"]):
         raise AppError("CONFLICT", "The employer form changed or cannot be submitted automatically. Prepare and review again.", 409)
     forms = page._calibrate_hosted_forms
     current = list(forms)
@@ -401,6 +402,41 @@ async def submit(adapter, page, gate, url, snapshot):
         raise AppError("MISSING_REQUIRED_FIELD", "The approved snapshot does not contain all required answers.", 422)
     authorize = lambda: adapter.authorize(snapshot)
     await authorize()
+
+    # Start reloading only the site's own previously observed reCAPTCHA script
+    # non-blockingly after approval so it overlaps with the sequential RPC loop.
+    gate.update(hosted=True, approved=True, authorize=authorize, permit=None)
+    await page.evaluate(r"""() => {
+      window.__calibrateRecaptchaReady = new Promise(resolve => {
+        const done = (() => {
+          let finished = false;
+          return (val) => { if (!finished) { finished = true; resolve(val); } };
+        })();
+        setTimeout(() => done(false), 5000);
+        for (const old of document.querySelectorAll('script[src]')) {
+          const url = new URL(old.src);
+          if (['www.google.com', 'www.recaptcha.net'].includes(url.hostname) && /^\/recaptcha\/(api|enterprise)\.js$/.test(url.pathname)) {
+            const script = document.createElement('script');
+            script.src = old.src;
+            script.nonce = old.nonce;
+            script.onload = () => {
+              const g = window.grecaptcha;
+              const ready = g?.enterprise?.ready || g?.ready;
+              if (typeof ready === 'function') {
+                try { ready(() => done(true)); } catch { done(true); }
+              } else {
+                done(true);
+              }
+            };
+            script.onerror = () => done(false);
+            old.replaceWith(script);
+            return;
+          }
+        }
+        done(false);
+      });
+    }""")
+
     filled_count = 0
     for key, value in answers.items():
         field = fields[key]
@@ -435,36 +471,9 @@ async def submit(adapter, page, gate, url, snapshot):
 
     audit_forms(forms, current, expected)
 
-    # Reload only the site's own previously observed reCAPTCHA script after approval.
+    # Await completion of the reCAPTCHA script reload started after initial approval.
     gate.update(hosted=True, approved=True, authorize=authorize, permit=None)
-    await page.evaluate(r"""() => new Promise(resolve => {
-      const done = (() => {
-        let finished = false;
-        return (val) => { if (!finished) { finished = true; resolve(val); } };
-      })();
-      setTimeout(() => done(false), 5000);
-      for (const old of document.querySelectorAll('script[src]')) {
-        const url = new URL(old.src);
-        if (['www.google.com', 'www.recaptcha.net'].includes(url.hostname) && /^\/recaptcha\/(api|enterprise)\.js$/.test(url.pathname)) {
-          const script = document.createElement('script');
-          script.src = old.src;
-          script.nonce = old.nonce;
-          script.onload = () => {
-            const g = window.grecaptcha;
-            const ready = g?.enterprise?.ready || g?.ready;
-            if (typeof ready === 'function') {
-              try { ready(() => done(true)); } catch { done(true); }
-            } else {
-              done(true);
-            }
-          };
-          script.onerror = () => done(false);
-          old.replaceWith(script);
-          return;
-        }
-      }
-      done(false);
-    })""")
+    await page.evaluate("() => window.__calibrateRecaptchaReady ?? false")
     permit = FinalPermit(url, forms, observed.get("notice_id"), current_forms=current)
     receipt = asyncio.get_running_loop().create_future()
 
@@ -499,12 +508,14 @@ async def submit(adapter, page, gate, url, snapshot):
     page.on("response", receive)
     page.on("requestfailed", on_request_failed)
     await authorize()
-    filled_screenshot = await _capture_company_form_screenshot(
-        page,
-        fields_list=observed["fields"],
-        answers=answers,
-        uploaded_filename=locals().get("filename"),
-    )
+    filled_screenshot = None
+    if get_settings().browser_capture_screenshot:
+        filled_screenshot = await _capture_company_form_screenshot(
+            page,
+            fields_list=observed["fields"],
+            answers=answers,
+            uploaded_filename=locals().get("filename"),
+        )
     gate["permit"] = permit
     set_stage(app_id, "submitting_form", "Submitting application & awaiting employer confirmation…", host=host)
     await page.locator("button.ashby-application-form-submit-button").click()

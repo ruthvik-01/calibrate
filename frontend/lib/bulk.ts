@@ -4,8 +4,111 @@ export const BATCH_SIZE_PRESETS = [10, 20, 50, 100] as const;
 
 export function estimateBulkSeconds(count: number, mode: "review" | "automatic"): number {
   if (count <= 0) return 0;
-  // Measured local Ashby Playwright timings: ~6s/job inspect+map, ~22s/job full inspect+review+submit.
-  return count * (mode === "automatic" ? 22 : 6);
+  // Measured/estimated timings with direct GraphQL inspect + warm Chromium pool + bounded parallel runner:
+  // ~1s/job effective for Fill & review (3x parallel), ~4s/job effective for Automatic submission (2x parallel).
+  return count * (mode === "automatic" ? 4 : 1);
+}
+
+export function companyConcurrencyKey(job: {
+  id: string;
+  company?: string | null;
+  application_url?: string | null;
+  job_url?: string | null;
+}): string {
+  for (const rawUrl of [job.application_url, job.job_url]) {
+    if (!rawUrl) continue;
+    try {
+      const parsed = new URL(rawUrl);
+      if (parsed.hostname.toLowerCase() === "jobs.ashbyhq.com") {
+        const slug = parsed.pathname.split("/").filter(Boolean)[0]?.toLowerCase();
+        if (slug) return `ashby:${slug}`;
+      }
+    } catch {
+      // Ignore invalid URL and fall back to company name or job ID.
+    }
+  }
+  const normalizedCompany = job.company?.trim().toLowerCase().replace(/\s+/g, " ");
+  if (normalizedCompany) return `company:${normalizedCompany}`;
+  for (const rawUrl of [job.application_url, job.job_url]) {
+    if (!rawUrl) continue;
+    try {
+      const parsed = new URL(rawUrl);
+      if (parsed.hostname) return `host:${parsed.hostname.toLowerCase()}`;
+    } catch {
+      // Ignore invalid URL.
+    }
+  }
+  return `job:${job.id}`;
+}
+
+export function runWithConcurrency<T>(
+  items: readonly T[],
+  concurrency: number,
+  keyOf: (item: T) => string,
+  worker: (item: T) => Promise<void>,
+  shouldStop?: () => boolean,
+): Promise<void> {
+  const limit = Number.isFinite(concurrency) ? Math.max(1, Math.floor(concurrency)) : 1;
+  const pending = [...items];
+  const inFlightKeys = new Set<string>();
+  let inFlight = 0;
+  let hasError = false;
+  let firstError: unknown;
+  let settled = false;
+
+  return new Promise<void>((resolve, reject) => {
+    const finishIfIdle = () => {
+      if (settled || inFlight !== 0) return;
+      settled = true;
+      if (hasError) reject(firstError);
+      else resolve();
+    };
+
+    const dispatch = () => {
+      if (settled) return;
+      try {
+        if (hasError || shouldStop?.()) {
+          finishIfIdle();
+          return;
+        }
+
+        while (inFlight < limit) {
+          const nextIndex = pending.findIndex((candidate) => !inFlightKeys.has(keyOf(candidate)));
+          if (nextIndex === -1) break;
+          const [item] = pending.splice(nextIndex, 1);
+          const key = keyOf(item);
+          inFlightKeys.add(key);
+          inFlight += 1;
+
+          Promise.resolve()
+            .then(() => worker(item))
+            .catch((err) => {
+              if (!hasError) {
+                hasError = true;
+                firstError = err;
+              }
+            })
+            .finally(() => {
+              inFlightKeys.delete(key);
+              inFlight -= 1;
+              dispatch();
+            });
+        }
+
+        if (inFlight === 0) {
+          finishIfIdle();
+        }
+      } catch (err) {
+        if (!hasError) {
+          hasError = true;
+          firstError = err;
+        }
+        finishIfIdle();
+      }
+    };
+
+    dispatch();
+  });
 }
 
 export function formatBulkDuration(seconds: number): string {
