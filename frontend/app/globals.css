@@ -2268,7 +2268,6 @@ body:has(main.auth-layout) .atmosphere {
     position: absolute;
     inset: -30%;
     background: conic-gradient(from 210deg, var(--field-sage), var(--field-stone), var(--field-lift), var(--field-sage)), radial-gradient(ellipse at 25% 30%, var(--field-sage), transparent 60%);
-    filter: blur(46px);
     animation: atmosphere-drift 28s ease-in-out infinite alternate
 }
 

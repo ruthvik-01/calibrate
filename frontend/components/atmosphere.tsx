@@ -123,7 +123,7 @@ export function Atmosphere() {
       }
     };
     const geometry = () => {
-      const width = innerWidth, height = innerHeight, scale = .62;
+      const width = innerWidth, height = innerHeight, scale = Math.min(window.devicePixelRatio || 1, 1.5);
       element.width = Math.round(width * scale); element.height = Math.round(height * scale);
       gl.viewport(0, 0, element.width, element.height);
       gl.uniform2f(uniform("uView"), width, height); gl.uniform1f(uniform("uScale"), scale);
