@@ -260,17 +260,20 @@ export function GlassSearch({
   const [controller] = useState(createCommandController)
   const [query, setQuery] = useState('')
   const [layer, setLayer] = useState<string | null>(defaultLayer)
+  const [dismissed, setDismissed] = useState(false)
   const chosen = layers.find((l) => l.value === layer) ?? null
   // Looking: something is typed, or one layer is chosen (it lists what it has).
   const active = query !== '' || chosen !== null
 
   const pick = (next: string | null) => {
     setLayer(next)
+    setDismissed(false)
     onLayerChange?.(next)
     controller.focus()
   }
   const type = (next: string) => {
     setQuery(next)
+    setDismissed(false)
     onQueryChange?.(next)
   }
 
@@ -333,7 +336,7 @@ export function GlassSearch({
   const completion = top && query && query.length < 32 && top.item.label.length > query.length && fold(top.item.label.slice(0, query.length)) === fold(query) ? top.item.label.slice(query.length) : ''
 
   const loading = waiting > 0
-  const open = active && (rows.length > 0 || !loading)
+  const open = active && !dismissed && (rows.length > 0 || !loading)
   // Closing, the results stay in the glass until it has shut over them: the edge cuts them, they do not fade.
   const [was, setWas] = useState(open)
   const [leaving, setLeaving] = useState(false)
@@ -483,10 +486,26 @@ export function GlassSearch({
       pick(null)
     } else if (e.key === 'Escape' && (query || chosen)) {
       e.preventDefault()
-      if (query) type('')
+      if (!dismissed) setDismissed(true)
+      else if (query) type('')
       else pick(null)
     }
   }
+
+  useEffect(() => {
+    if (!open) return
+    const onOutside = (e: globalThis.PointerEvent) => {
+      if (host.current && !host.current.contains(e.target as Node)) setDismissed(true)
+    }
+    const form = host.current?.closest('form')
+    const onSubmit = () => setDismissed(true)
+    document.addEventListener('pointerdown', onOutside, true)
+    form?.addEventListener('submit', onSubmit)
+    return () => {
+      document.removeEventListener('pointerdown', onOutside, true)
+      form?.removeEventListener('submit', onSubmit)
+    }
+  }, [open])
 
   // A press on the field's own glass (not on a button or a result) goes to the text.
   const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
@@ -521,6 +540,7 @@ export function GlassSearch({
       onAction={(value: string) => {
         const row = rows.find((r) => r.key === value)
         if (!row) return
+        setDismissed(true)
         const result = onAction?.(row.item, row.layer)
         // The result is found: the field empties once its action has settled (a failed one keeps the text).
         Promise.resolve(result).then(
@@ -529,8 +549,16 @@ export function GlassSearch({
         )
         return result
       }}
-      onFocus={() => setFocused(true)}
-      onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && setFocused(false)}
+      onFocus={() => {
+        setFocused(true)
+        setDismissed(false)
+      }}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget)) {
+          setFocused(false)
+          setDismissed(true)
+        }
+      }}
       onPointerEnter={(e) => e.pointerType === 'mouse' && setHovered(true)}
       onPointerLeave={() => setHovered(false)}
       data-glass-arrive={arrive ? '' : undefined}

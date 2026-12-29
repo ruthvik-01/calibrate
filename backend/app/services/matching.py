@@ -25,7 +25,14 @@ def config_identity(config: dict) -> str:
 
 
 async def semantic_scores(session, user_id, profile, jobs, config) -> list[float]:
-    import numpy as np
+    try:
+        import numpy as np
+    except ImportError as exc:
+        raise AppError(
+            "MODEL_UNAVAILABLE",
+            "Install the ML dependencies and download the configured model before using SBERT.",
+            503,
+        ) from exc
 
     identity = [config["model_name"], config["model_revision"], config["representation_version"]]
     texts = [candidate_text(profile)] + [job_text(job) for job in jobs]

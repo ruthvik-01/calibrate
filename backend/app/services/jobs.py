@@ -9,7 +9,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.errors import AppError
 from app.models.job import Job
 from app.repositories import jobs as job_repo
-from app.schemas.job import JobData, JobPage, JobRefreshResult, LocationData, LocationSuggestions
+import re
+
+from app.schemas.job import CompanyData, CompanySuggestions, JobData, JobPage, JobRefreshResult, LocationData, LocationSuggestions
 from app.services.job_ingestion import IngestSummary
 from app.services.job_metadata import readable_description
 from app.core.time import utcnow
@@ -17,10 +19,23 @@ from app.core.config import get_settings
 from app.repositories import company_catalog
 
 
-async def company_suggestions(query: str, limit: int):
+def _company_slug(name: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", name.casefold()).strip("-")
+
+
+async def company_suggestions(session: AsyncSession, query: str, limit: int) -> CompanySuggestions:
     # The catalog is produced beside the configured operational job dataset.
     path = Path(get_settings().job_dataset_path).with_name("stapply-company-inventory.json")
-    return await asyncio.to_thread(company_catalog.search, path, query, limit)
+    try:
+        return await asyncio.to_thread(company_catalog.search, path, query, limit)
+    except AppError as exc:
+        if exc.code != "COMPANY_CATALOG_UNAVAILABLE":
+            raise
+    names, total = await job_repo.list_companies(session, query=query, limit=limit)
+    return CompanySuggestions(
+        companies=[CompanyData(company=name, slug=_company_slug(name)) for name in names],
+        total=total,
+    )
 
 
 async def location_suggestions(session: AsyncSession, query: str, limit: int) -> LocationSuggestions:

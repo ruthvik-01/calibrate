@@ -65,8 +65,26 @@ async def test_company_selection_combines_with_search_location_platform_and_pagi
     assert (await client.get("/api/v1/jobs", params={**filters, "offset": 2}, headers=headers)).json()["data"]["jobs"] == []
 
 
-async def test_missing_catalog_is_explicit_not_fake_suggestions(client, catalog):
+async def test_missing_catalog_falls_back_to_eligible_db_companies(client, session, tmp_path, catalog):
     catalog.unlink()
+    from app.repositories import jobs as job_repo
+
+    rows = [
+        job_row(ats_id="c1", company="Linear", title="Engineer"),
+        job_row(ats_id="c2", company="Linear", title="Designer"),
+        job_row(ats_id="c3", company="Vercel", title="SWE"),
+        job_row(ats_id="c4", company="BlockedCo", title="Closed Role"),
+    ]
+    await ingest_dataset(session, path=str(write_jobs_csv(tmp_path / "fallback.csv", rows)))
+    await job_repo.mark_company_unavailable(session, "BlockedCo", "captcha_blocked", bump_inventory=True)
+    await session.commit()
+
     headers = await auth_headers(client)
-    response = await client.get("/api/v1/jobs/companies", headers=headers)
-    assert response.status_code == 503 and response.json()["error"]["code"] == "COMPANY_CATALOG_UNAVAILABLE"
+    response = await client.get("/api/v1/jobs/companies?q=lin", headers=headers)
+    assert response.status_code == 200
+    assert response.json()["data"] == {"companies": [{"company": "Linear", "slug": "linear"}], "total": 1}
+
+    all_resp = await client.get("/api/v1/jobs/companies", headers=headers)
+    assert all_resp.status_code == 200
+    assert all_resp.json()["data"]["total"] == 2
+    assert {c["company"] for c in all_resp.json()["data"]["companies"]} == {"Linear", "Vercel"}

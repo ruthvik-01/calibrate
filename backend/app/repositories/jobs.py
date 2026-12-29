@@ -295,3 +295,29 @@ async def list_locations(
     rows = [(str(loc), int(cnt)) for loc, cnt in (await session.execute(rows_stmt)).all() if loc]
     total = int((await session.execute(total_stmt)).scalar_one() or 0)
     return rows, total
+
+
+async def list_companies(
+    session: AsyncSession,
+    *,
+    query: str = "",
+    limit: int = 20,
+) -> tuple[list[str], int]:
+    """Distinct eligible job companies matching `query`, prefix matches first."""
+    filters = [
+        eligible(),
+        Job.company.is_not(None),
+        func.trim(Job.company) != "",
+    ]
+    term = query.strip()
+    if term:
+        escaped = term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        filters.append(Job.company.ilike(f"%{escaped}%", escape="\\"))
+
+    distinct_rows = (
+        await session.execute(select(Job.company).where(*filters).distinct())
+    ).scalars().all()
+    lowered = term.casefold()
+    companies = [str(name) for name in distinct_rows if name]
+    companies.sort(key=lambda name: (not name.casefold().startswith(lowered), name.casefold()))
+    return companies[:limit], len(companies)

@@ -52,10 +52,11 @@ async def list_jobs(
 @router.get("/companies", response_model=Envelope[CompanySuggestions], summary="Search the company discovery catalog")
 async def company_suggestions(
     user_id: CurrentUserId,
+    session: SessionDep,
     q: Annotated[str, Query(max_length=255)] = "",
     limit: Annotated[int, Query(ge=1, le=50)] = 20,
 ) -> Envelope[CompanySuggestions]:
-    return envelope(await job_service.company_suggestions(q, limit))
+    return envelope(await job_service.company_suggestions(session, q, limit))
 
 
 @router.get("/locations", response_model=Envelope[LocationSuggestions], summary="Search available job locations")
