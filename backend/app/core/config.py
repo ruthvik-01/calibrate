@@ -56,6 +56,7 @@ class Settings(BaseSettings):
     browser_headless: bool = True
     browser_executable_path: str | None = None
     browser_timeout_seconds: int = 90
+    browser_max_concurrency: int = Field(default=2, ge=1, le=16)
     worker_poll_seconds: float = Field(default=1.0, ge=0.05, le=60)
     worker_lease_seconds: int = Field(default=60, ge=15, le=3600)
     embedded_worker_enabled: bool = False

@@ -14,6 +14,7 @@ import re
 import subprocess
 import sys
 import threading
+import weakref
 from contextlib import asynccontextmanager
 from functools import wraps
 from urllib.parse import urlparse
@@ -27,6 +28,38 @@ from app.adapters import hosted_submission
 from app.services.agent_telemetry import set_stage
 
 logger = logging.getLogger(__name__)
+
+HEADLESS_CHROMIUM_ARGS = (
+    "--disable-dev-shm-usage",
+    "--disable-gpu",
+    "--no-first-run",
+    "--disable-background-networking",
+    "--disable-extensions",
+)
+
+_BROWSER_SEMAPHORES: weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, dict[int, asyncio.Semaphore]] = weakref.WeakKeyDictionary()
+
+
+def get_browser_semaphore(limit: int | None = None) -> asyncio.Semaphore:
+    """Return a shared per-loop semaphore keyed by browser concurrency limit."""
+    cap = limit if limit is not None else get_settings().browser_max_concurrency
+    loop = asyncio.get_running_loop()
+    per_loop = _BROWSER_SEMAPHORES.setdefault(loop, {})
+    semaphore = per_loop.get(cap)
+    if semaphore is None:
+        semaphore = asyncio.Semaphore(cap)
+        per_loop[cap] = semaphore
+    return semaphore
+
+
+def chromium_launch_kwargs(settings) -> dict:
+    """Build Chromium launch options with Docker/Linux flags in headless mode."""
+    kwargs: dict = {"headless": settings.browser_headless}
+    if settings.browser_executable_path:
+        kwargs["executable_path"] = settings.browser_executable_path
+    if settings.browser_headless:
+        kwargs["args"] = list(HEADLESS_CHROMIUM_ARGS)
+    return kwargs
 
 
 def browser_operation(operation):
@@ -165,99 +198,98 @@ class AshbyAdapter:
         playwright = None
         context = None
         try:
-            host = urlparse(url).hostname
-            set_stage(self.app_id, "launching_browser", "Opening headless Chrome browser…", host=host)
-            async with asyncio.timeout(settings.browser_timeout_seconds):
-                playwright = await async_playwright().start()
-                launch_kwargs = {"headless": settings.browser_headless}
-                if settings.browser_executable_path:
-                    launch_kwargs["executable_path"] = settings.browser_executable_path
-                browser = await playwright.chromium.launch(**launch_kwargs)
-                context = await browser.new_context(service_workers="block", accept_downloads=False)
-                page = await context.new_page()
-                page.set_default_timeout(15000)
-                allowed = {"jobs.ashbyhq.com", "app.ashbyhq.com", "assets.ashbyhq.com", "cdn.ashbyprd.com", "fonts.googleapis.com", "fonts.gstatic.com"}
-                gate = {"approved": False, "sealed": False, "permit": None,
-                        "authorize": None, "lock": asyncio.Lock()}
+            async with get_browser_semaphore(settings.browser_max_concurrency):
+                try:
+                    host = urlparse(url).hostname
+                    set_stage(self.app_id, "launching_browser", "Opening headless Chrome browser…", host=host)
+                    async with asyncio.timeout(settings.browser_timeout_seconds):
+                        playwright = await async_playwright().start()
+                        browser = await playwright.chromium.launch(**chromium_launch_kwargs(settings))
+                        context = await browser.new_context(service_workers="block", accept_downloads=False)
+                        page = await context.new_page()
+                        page.set_default_timeout(15000)
+                        allowed = {"jobs.ashbyhq.com", "app.ashbyhq.com", "assets.ashbyhq.com", "cdn.ashbyprd.com", "fonts.googleapis.com", "fonts.gstatic.com"}
+                        gate = {"approved": False, "sealed": False, "permit": None,
+                                "authorize": None, "lock": asyncio.Lock()}
 
-                async def guard(route):
-                    request = route.request
-                    parsed = urlparse(request.url)
-                    permit = gate["permit"]
-                    upload = bool(gate["approved"] and permit and getattr(permit, "external_upload", False) and request.url == permit.action)
-                    captcha = bool(gate.get("hosted") and gate["approved"] and hosted_submission.recaptcha_request(request))
-                    if parsed.scheme != "https" or (parsed.hostname not in allowed and not upload and not captcha) or parsed.username or parsed.password or parsed.port not in {None, 443}:
-                        await route.abort()
-                    elif captcha:
-                        await gate["authorize"]()
-                        await route.fallback()
-                    elif not gate["sealed"] and ashby_hosted.public_read(request, url):
-                        await route.fallback()
-                    elif request.method not in {"GET", "HEAD", "OPTIONS"}:
-                        async with gate["lock"]:
+                        async def guard(route):
+                            request = route.request
+                            parsed = urlparse(request.url)
                             permit = gate["permit"]
-                            if gate["approved"] and permit and gate["authorize"] and not permit.consumed and not permit.rejected:
-                                try:
-                                    await gate["authorize"]()
-                                    allowed_post = permit.allow(request)
-                                except Exception:
-                                    permit.rejected = True
-                                    allowed_post = False
-                            else:
-                                # A blocked later request cannot undo an already
-                                # accepted form-state RPC. Keep it blocked; final
-                                # submission and file-upload permits stay strict.
-                                if permit and gate["approved"] and not (type(permit) is hosted_submission.JsonPermit and permit.consumed):
-                                    if request.url == getattr(permit, "action", None):
-                                        permit.rejected = True
-                                allowed_post = False
-                            if allowed_post:
-                                override = getattr(permit, "post_data_override", None)
-                                if override is not None:
-                                    await route.continue_(post_data=override)
-                                else:
-                                    await route.fallback()
-                            else:
+                            upload = bool(gate["approved"] and permit and getattr(permit, "external_upload", False) and request.url == permit.action)
+                            captcha = bool(gate.get("hosted") and gate["approved"] and hosted_submission.recaptcha_request(request))
+                            if parsed.scheme != "https" or (parsed.hostname not in allowed and not upload and not captcha) or parsed.username or parsed.password or parsed.port not in {None, 443}:
                                 await route.abort()
-                    elif gate["sealed"]:
-                        # Once candidate values enter the page, no read/beacon
-                        # request can carry them out before/around submission.
-                        await route.abort()
-                    else:
-                        # Preserve earlier terminal interceptors used by isolated
-                        # local tests; without one this continues to the network.
-                        await route.fallback()
+                            elif captcha:
+                                await gate["authorize"]()
+                                await route.fallback()
+                            elif not gate["sealed"] and ashby_hosted.public_read(request, url):
+                                await route.fallback()
+                            elif request.method not in {"GET", "HEAD", "OPTIONS"}:
+                                async with gate["lock"]:
+                                    permit = gate["permit"]
+                                    if gate["approved"] and permit and gate["authorize"] and not permit.consumed and not permit.rejected:
+                                        try:
+                                            await gate["authorize"]()
+                                            allowed_post = permit.allow(request)
+                                        except Exception:
+                                            permit.rejected = True
+                                            allowed_post = False
+                                    else:
+                                        # A blocked later request cannot undo an already
+                                        # accepted form-state RPC. Keep it blocked; final
+                                        # submission and file-upload permits stay strict.
+                                        if permit and gate["approved"] and not (type(permit) is hosted_submission.JsonPermit and permit.consumed):
+                                            if request.url == getattr(permit, "action", None):
+                                                permit.rejected = True
+                                        allowed_post = False
+                                    if allowed_post:
+                                        override = getattr(permit, "post_data_override", None)
+                                        if override is not None:
+                                            await route.continue_(post_data=override)
+                                        else:
+                                            await route.fallback()
+                                    else:
+                                        await route.abort()
+                            elif gate["sealed"]:
+                                # Once candidate values enter the page, no read/beacon
+                                # request can carry them out before/around submission.
+                                await route.abort()
+                            else:
+                                # Preserve earlier terminal interceptors used by isolated
+                                # local tests; without one this continues to the network.
+                                await route.fallback()
 
-                # Fail closed before approval, including scripts/autosubmit.
-                # Sites needing pre-submit POST uploads/read RPCs require a
-                # separately audited transport adapter, not a relaxed gate.
-                await context.route("**/*", guard)
-                async def block_websocket(websocket):
-                    await websocket.close()
-                await context.route_web_socket("**/*", block_websocket)
-                ashby_hosted.bind_metadata(page, url)
-                set_stage(self.app_id, "opening_site", f"Opening {host} application page…", host=host)
-                response = await page.goto(url, wait_until="domcontentloaded")
-                if response is not None and response.status in (404, 410):
-                    raise AppError("JOB_UNAVAILABLE", "The employer has removed this posting. It has been hidden from active jobs.", 404)
-                yield page, gate
+                        # Fail closed before approval, including scripts/autosubmit.
+                        # Sites needing pre-submit POST uploads/read RPCs require a
+                        # separately audited transport adapter, not a relaxed gate.
+                        await context.route("**/*", guard)
+                        async def block_websocket(websocket):
+                            await websocket.close()
+                        await context.route_web_socket("**/*", block_websocket)
+                        ashby_hosted.bind_metadata(page, url)
+                        set_stage(self.app_id, "opening_site", f"Opening {host} application page…", host=host)
+                        response = await page.goto(url, wait_until="domcontentloaded")
+                        if response is not None and response.status in (404, 410):
+                            raise AppError("JOB_UNAVAILABLE", "The employer has removed this posting. It has been hidden from active jobs.", 404)
+                        yield page, gate
+                finally:
+                    cleanup_errors = []
+                    for name, resource, method in (("context", context, "close"),
+                                                   ("browser", browser, "close"), ("playwright", playwright, "stop")):
+                        if resource is None:
+                            continue
+                        try:
+                            await asyncio.wait_for(getattr(resource, method)(), timeout=10)
+                        except Exception:
+                            cleanup_errors.append(name)
+                    if cleanup_errors:
+                        logger.warning("browser_cleanup_failed", extra={"extra_fields": {"resources": cleanup_errors}})
         except AppError:
             raise
         except Exception as exc:
             logger.warning("ashby_browser_error", exc_info=True)
             raise AppError("BROWSER_ACTION_FAILED", "Browser assistance stopped. No successful submission is claimed; continue manually or inspect the application event.", 503) from exc
-        finally:
-            cleanup_errors = []
-            for name, resource, method in (("context", context, "close"),
-                                           ("browser", browser, "close"), ("playwright", playwright, "stop")):
-                if resource is None:
-                    continue
-                try:
-                    await asyncio.wait_for(getattr(resource, method)(), timeout=10)
-                except Exception:
-                    cleanup_errors.append(name)
-            if cleanup_errors:
-                logger.warning("browser_cleanup_failed", extra={"extra_fields": {"resources": cleanup_errors}})
 
     async def schema(self, page):
         set_stage(self.app_id, "reading_form", "Inspecting employer form fields & controls…", host=urlparse(page.url).hostname)
