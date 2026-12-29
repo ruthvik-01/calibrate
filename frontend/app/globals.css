@@ -4902,6 +4902,34 @@ summary:active {
     display: none;
   }
 
+  .header-signout {
+    display: none;
+  }
+
+  .mobile-nav-signout {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 12px;
+    width: 100%;
+    min-height: 44px;
+    margin-top: 4px;
+    padding: 12px 16px 10px;
+    border: 0;
+    border-top: 1px solid var(--hairline);
+    border-radius: 0 0 16px 16px;
+    background: transparent;
+    color: var(--text-muted);
+    font-family: var(--font-sans);
+    font-size: 14px;
+    font-weight: 500;
+    text-align: left;
+    cursor: pointer;
+    position: relative;
+    z-index: 2;
+  }
+
   .site-header .brand,
   .site-header:not(.public-header) .brand,
   .public-header .brand {
@@ -4912,7 +4940,7 @@ summary:active {
     min-width: 0;
     height: 40px;
     padding: 0;
-    font-size: 24px;
+    font-size: 25px;
     letter-spacing: -0.02em;
     display: inline-flex;
     align-items: center;
@@ -4928,9 +4956,9 @@ summary:active {
   }
 
   .header-actions .avatar {
-    width: 30px;
-    height: 30px;
-    font-size: 12px;
+    width: 36px;
+    height: 36px;
+    font-size: 14px;
   }
 
   .header-actions .text-button {

@@ -132,7 +132,7 @@ export function Header() {
       {user ? (
         <>
           <Link className="avatar" href="/profile" aria-label="Edit profile">{user.email[0].toUpperCase()}</Link>
-          <button className="text-button" onClick={logout}>Sign out</button>
+          <button className="text-button header-signout" onClick={logout}>Sign out</button>
         </>
       ) : (
         <Link className="text-button" href="/login">Sign in</Link>
@@ -168,6 +168,15 @@ export function Header() {
           {icon}<span>{text}</span>
         </Link>
       ))}
+      <button
+        type="button"
+        className="mobile-nav-signout"
+        tabIndex={navOpen ? undefined : -1}
+        onClick={() => { setNavOpen(false); void logout(); }}
+      >
+        <svg aria-hidden="true" className="nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" /><polyline points="16 17 21 12 16 7" /><line x1="21" y1="12" x2="9" y2="12" /></svg>
+        <span>Sign out</span>
+      </button>
     </nav>
   </div>}
   {error && <div className="container"><Notice kind="error">{error}</Notice></div>}</>;
