@@ -1,7 +1,7 @@
 "use client";
 import { TransitionLink as Link } from "./route-motion";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { api } from "@/lib/api";
 import type { Job, Match } from "@/lib/types";
 import { useSession } from "./session";
@@ -52,8 +52,16 @@ export function Header() {
   const { user, clearForLogout } = useSession();
   const [error, setError] = useState("");
   const [navOpen, setNavOpen] = useState(false);
+  const [pendingHref, setPendingHref] = useState<string | null>(null);
+  const navRef = useRef<HTMLElement | null>(null);
+  const [indicator, setIndicator] = useState<{ left: number; width: number; ready: boolean; animate: boolean }>({
+    left: 0,
+    width: 0,
+    ready: false,
+    animate: false,
+  });
 
-  useEffect(() => { setNavOpen(false); }, [path]);
+  useEffect(() => { setNavOpen(false); setPendingHref(null); }, [path]);
   useEffect(() => {
     if (!navOpen) return;
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setNavOpen(false); };
@@ -67,20 +75,56 @@ export function Header() {
   }
   const publicPage = path === "/" || path === "/login" || path === "/signup";
   const activeItem = NAV_ITEMS.find(([href]) => path.startsWith(href)) ?? NAV_ITEMS[0];
+  const activeHref = pendingHref ?? activeItem[0];
+
+  useLayoutEffect(() => {
+    const nav = navRef.current;
+    if (!nav || !user || publicPage) return;
+    const measure = (animate: boolean) => {
+      const el = nav.querySelector<HTMLAnchorElement>(`a[data-nav-href="${activeHref}"]`);
+      if (!el) return;
+      const nextLeft = el.offsetLeft;
+      const nextWidth = el.offsetWidth;
+      setIndicator(prev => {
+        if (prev.ready && prev.left === nextLeft && prev.width === nextWidth && prev.animate === animate) return prev;
+        return { left: nextLeft, width: nextWidth, ready: true, animate: prev.ready ? animate : false };
+      });
+    };
+    measure(true);
+    const ro = new ResizeObserver(() => measure(false));
+    ro.observe(nav);
+    let cancelled = false;
+    document.fonts?.ready.then(() => { if (!cancelled) measure(false); });
+    return () => { cancelled = true; ro.disconnect(); };
+  }, [activeHref, user, publicPage]);
+
   return <><header data-glass-host="" className={`site-header${publicPage ? " public-header" : ""}`}>
     <GlassLayer material="clear" tint={0.18} blur={8} />
     {publicPage && <ThemeToggle />}
     <Link href={user ? "/home" : "/"} className="brand" aria-label="Calibrate home">Calibrate</Link>
-    {user && !publicPage && <nav aria-label="Main navigation" className="nav-links">
-      <GlassTabs<string>
-        aria-label="Main navigation"
-        value={activeItem[0]}
-        onValueChange={(href) => { if (!path.startsWith(href)) router.push(href); }}
-        size="md"
-        className="!bg-transparent !p-0"
-        highlightClassName="bg-white dark:bg-zinc-700 shadow-sm"
-        options={NAV_ITEMS.map(([href, label, icon]) => ({ value: href, label, icon }))}
+    {user && !publicPage && <nav ref={navRef} aria-label="Main navigation" className="nav-links">
+      <span
+        aria-hidden="true"
+        className="nav-indicator"
+        style={{
+          opacity: indicator.ready ? 1 : 0,
+          width: indicator.width,
+          transform: `translate3d(${indicator.left}px, 0, 0)`,
+          transition: indicator.animate ? undefined : "none",
+        }}
       />
+      {NAV_ITEMS.map(([href, label, icon]) => (
+        <Link
+          key={href}
+          href={href}
+          data-nav-href={href}
+          aria-current={activeHref === href ? "page" : undefined}
+          onClick={() => { if (!path.startsWith(href)) setPendingHref(href); }}
+        >
+          {icon}
+          <span>{label}</span>
+        </Link>
+      ))}
     </nav>}
     <div className="header-actions">
       {user && !publicPage && <RunIndicator />}
