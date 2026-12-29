@@ -609,6 +609,10 @@ async def approve(session, user_id, application_id, payload, request_key, adapte
         await guard_operation(session, app, token)
         if exc.code == "JOB_UNAVAILABLE":
             await job_repo.mark_unavailable(session, app.job_id, exc.message)
+        elif exc.code == "SUBMISSION_VERIFICATION_FAILED" and "captcha" in exc.message.lower():
+            job = await job_repo.get_by_id(session, app.job_id)
+            if job is not None:
+                await job_repo.mark_company_unavailable(session, job.company, "captcha_blocked", bump_inventory=False)
         app.status = "verification_failed"
         repo.event(session, app, "verification_failed", error_code=exc.code, message=exc.message)
     except Exception:

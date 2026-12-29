@@ -24,6 +24,8 @@ class Profile(Base):
     version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
 
     full_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    first_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    last_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
     contact_email: Mapped[str | None] = mapped_column(String(255), nullable=True)
     summary: Mapped[str | None] = mapped_column(Text, nullable=True)
     certifications: Mapped[list[str] | None] = mapped_column(JsonB, nullable=True)

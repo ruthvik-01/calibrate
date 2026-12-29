@@ -438,16 +438,32 @@ async def submit(adapter, page, gate, url, snapshot):
     # Reload only the site's own previously observed reCAPTCHA script after approval.
     gate.update(hosted=True, approved=True, authorize=authorize, permit=None)
     await page.evaluate(r"""() => new Promise(resolve => {
-      for(const old of document.querySelectorAll('script[src]')) {
-        const url=new URL(old.src);
-        if(['www.google.com','www.recaptcha.net'].includes(url.hostname) && /^\/recaptcha\/(api|enterprise)\.js$/.test(url.pathname)) {
-          const script=document.createElement('script');script.src=old.src;script.nonce=old.nonce;
-          script.onload=()=>resolve(true);script.onerror=()=>resolve(false);
-          setTimeout(()=>resolve(false),5000);
-          old.replaceWith(script);return;
+      const done = (() => {
+        let finished = false;
+        return (val) => { if (!finished) { finished = true; resolve(val); } };
+      })();
+      setTimeout(() => done(false), 5000);
+      for (const old of document.querySelectorAll('script[src]')) {
+        const url = new URL(old.src);
+        if (['www.google.com', 'www.recaptcha.net'].includes(url.hostname) && /^\/recaptcha\/(api|enterprise)\.js$/.test(url.pathname)) {
+          const script = document.createElement('script');
+          script.src = old.src;
+          script.nonce = old.nonce;
+          script.onload = () => {
+            const g = window.grecaptcha;
+            const ready = g?.enterprise?.ready || g?.ready;
+            if (typeof ready === 'function') {
+              try { ready(() => done(true)); } catch { done(true); }
+            } else {
+              done(true);
+            }
+          };
+          script.onerror = () => done(false);
+          old.replaceWith(script);
+          return;
         }
       }
-      resolve(false);
+      done(false);
     })""")
     permit = FinalPermit(url, forms, observed.get("notice_id"), current_forms=current)
     receipt = asyncio.get_running_loop().create_future()
@@ -500,6 +516,8 @@ async def submit(adapter, page, gate, url, snapshot):
             diag = await page.evaluate("""() => ({
                 hasGrecaptcha: typeof window.grecaptcha !== 'undefined',
                 captchaChallengeVisible: [...document.querySelectorAll('iframe[src*="recaptcha"]')].some(f => f.offsetWidth > 200 && f.offsetHeight > 200),
+                buttonDisabled: !!document.querySelector('button.ashby-application-form-submit-button')?.disabled,
+                invalidCount: document.querySelectorAll(':invalid').length,
                 errorText: [...document.querySelectorAll('[role="alert"], .ashby-application-form-error, [class*="error"]')].map(e => (e.innerText || '').trim()).filter(Boolean).slice(0, 5),
             })""")
         except Exception:

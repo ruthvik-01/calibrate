@@ -41,6 +41,8 @@ class ProfileData(BaseModel):
     id: uuid.UUID
     version: int
     full_name: str | None = None
+    first_name: str | None = None
+    last_name: str | None = None
     contact_email: str | None = None
     summary: str | None = None
     certifications: list[str] | None = None
@@ -72,6 +74,8 @@ class ProfileUpdateRequest(BaseModel):
 
     expected_profile_version: int | None = Field(default=None, ge=1, strict=True)
     full_name: ShortText | None = None
+    first_name: ShortText | None = None
+    last_name: ShortText | None = None
     contact_email: EmailStr | None = Field(default=None, max_length=255)
     summary: str | None = Field(default=None, max_length=10000)
     certifications: list[Annotated[str, Field(min_length=1, max_length=2000)]] | None = Field(default=None, max_length=100)

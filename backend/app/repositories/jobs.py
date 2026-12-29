@@ -1,8 +1,9 @@
 """Job and job-source persistence."""
 
+import re
 from uuid import UUID, uuid4
 
-from sqlalchemy import JSON, event, func, insert, select, update
+from sqlalchemy import JSON, event, func, insert, literal, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import load_only
 
@@ -44,6 +45,20 @@ async def mark_unavailable(session, job_id, reason):
             "status": "closed", "reason": reason, "checked_at": utcnow().isoformat()}}
         await session.flush()
         await _bump_inventory(session)
+
+
+async def mark_company_unavailable(session, company: str, reason: str, *, bump_inventory: bool = False) -> int:
+    rows = (await session.execute(select(Job).where(Job.company == company, eligible()))).scalars().all()
+    if not rows:
+        return 0
+    checked_at = utcnow().isoformat()
+    for job in rows:
+        job.raw_payload = {**(job.raw_payload or {}), "_turio_availability": {
+            "status": "closed", "reason": reason, "checked_at": checked_at}}
+    await session.flush()
+    if bump_inventory:
+        await _bump_inventory(session)
+    return len(rows)
 
 
 async def get_or_create_source(
@@ -169,6 +184,41 @@ async def _compute_fingerprint(session: AsyncSession) -> str:
     return digest([(str(row.id), row.content_hash, row.application_deadline.isoformat() if row.application_deadline else "") for row in rows])
 
 
+async def captcha_blocked_companies(session: AsyncSession) -> dict[str, dict]:
+    """Return `{company_lower: availability}` for companies with captcha_blocked jobs."""
+    rows = (
+        await session.execute(
+            select(Job.company, Job.raw_payload).where(Job.availability_status == "closed")
+        )
+    ).all()
+    blocked: dict[str, dict] = {}
+    for company, raw_payload in rows:
+        avail = (raw_payload or {}).get("_turio_availability")
+        if company and isinstance(avail, dict) and avail.get("reason") == "captcha_blocked":
+            blocked[company.casefold()] = avail
+    return blocked
+
+
+def _word_boundary_match(column, term: str, dialect_name: str):
+    """Match `term` on whole-word boundaries across PostgreSQL and SQLite."""
+    cleaned = term.strip()
+    if not cleaned:
+        return literal(True)
+    if dialect_name == "postgresql":
+        prefix = r"\m" if cleaned[0].isalnum() or cleaned[0] == "_" else ""
+        suffix = r"\M" if cleaned[-1].isalnum() or cleaned[-1] == "_" else ""
+        return column.op("~*")(f"{prefix}{re.escape(cleaned)}{suffix}")
+    lowered = cleaned.casefold()
+    # Non-alphanumeric terms like "C++" or ".NET" keep substring matching.
+    if not all(ch.isalnum() or ch.isspace() or ch == "_" for ch in lowered):
+        return func.lower(column).like(f"%{lowered}%")
+    normalized = func.lower(column)
+    for ch in (",", ";", ":", "/", "\\", "-", "_", "(", ")", "[", "]", "{", "}", ".", "!", "?", "|", "&", "'", '"'):
+        normalized = func.replace(normalized, ch, " ")
+    padded = literal(" ") + normalized + literal(" ")
+    return padded.like(f"% {lowered} %")
+
+
 async def list_jobs(
     session: AsyncSession,
     *,
@@ -187,16 +237,17 @@ async def list_jobs(
     """
     statement = select(Job).add_columns(func.count().over().label("total_count"))
 
+    dialect = session.bind.dialect.name if session.bind is not None else ""
     filters = [eligible()]
     if query:
-        pattern = f"%{query.lower()}%"
         filters.append(
-            func.lower(Job.title).like(pattern) | func.lower(Job.company).like(pattern)
+            _word_boundary_match(Job.title, query, dialect)
+            | _word_boundary_match(Job.company, query, dialect)
         )
     if company:
         filters.append(func.lower(Job.company) == company.lower())
     if location:
-        filters.append(func.lower(Job.location).like(f"%{location.lower()}%"))
+        filters.append(_word_boundary_match(Job.location, location, dialect))
     if ats:
         filters.append(func.lower(Job.ats) == ats.lower())
 
@@ -229,7 +280,8 @@ async def list_locations(
     ]
     term = query.strip()
     if term:
-        filters.append(Job.location.ilike(f"%{term}%"))
+        dialect = session.bind.dialect.name if session.bind is not None else ""
+        filters.append(_word_boundary_match(Job.location, term, dialect))
 
     rows_stmt = (
         select(Job.location, func.count(Job.id).label("role_count"))

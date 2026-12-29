@@ -136,3 +136,68 @@ async def test_users_cannot_see_each_others_profiles(
     assert bob_profile["full_name"] != "Alice"
     assert bob_profile["full_name"] is None
     assert bob_profile["skills"] == []
+
+
+async def test_first_and_last_name_sync_with_full_name_and_mapping(client: AsyncClient) -> None:
+    from types import SimpleNamespace
+    from app.services import form_mapping as mapping
+
+    headers = await auth_headers(client)
+
+    # Setting full_name derives first_name and last_name.
+    await client.patch("/api/v1/profiles/me", headers=headers, json={"full_name": "Ada Lovelace"})
+    p1 = (await client.get("/api/v1/profiles/me", headers=headers)).json()["data"]
+    assert p1["first_name"] == "Ada"
+    assert p1["last_name"] == "Lovelace"
+    assert p1["full_name"] == "Ada Lovelace"
+
+    # Explicit multi-word first_name & last_name stay distinct and sync full_name.
+    await client.patch(
+        "/api/v1/profiles/me",
+        headers=headers,
+        json={"first_name": "Mary Jane", "last_name": "De La Cruz"},
+    )
+    p2 = (await client.get("/api/v1/profiles/me", headers=headers)).json()["data"]
+    assert p2["first_name"] == "Mary Jane"
+    assert p2["last_name"] == "De La Cruz"
+    assert p2["full_name"] == "Mary Jane De La Cruz"
+
+    # Updating only last_name keeps first_name and updates full_name.
+    await client.patch("/api/v1/profiles/me", headers=headers, json={"last_name": "Watson"})
+    p3 = (await client.get("/api/v1/profiles/me", headers=headers)).json()["data"]
+    assert p3["first_name"] == "Mary Jane"
+    assert p3["last_name"] == "Watson"
+    assert p3["full_name"] == "Mary Jane Watson"
+
+    # form_mapping prefers explicit first_name / last_name over splitting full_name.
+    prof_obj = SimpleNamespace(first_name="Mary Jane", last_name="Watson", full_name="Mary Jane Watson")
+    first_field = SimpleNamespace(normalized_intent="first_name", input_type="text", options=[])
+    last_field = SimpleNamespace(normalized_intent="last_name", input_type="text", options=[])
+    assert mapping.profile_value(first_field, prof_obj, "m@example.com", None) == "Mary Jane"
+    assert mapping.profile_value(last_field, prof_obj, "m@example.com", None) == "Watson"
+
+    # Clearing both clears full_name too.
+    await client.patch("/api/v1/profiles/me", headers=headers, json={"first_name": None, "last_name": None})
+    p4 = (await client.get("/api/v1/profiles/me", headers=headers)).json()["data"]
+    assert p4["first_name"] is None
+    assert p4["last_name"] is None
+    assert p4["full_name"] is None
+
+
+async def test_resume_reupload_does_not_overwrite_full_name_after_first_last_edit(
+    client: AsyncClient, make_pdf: Callable[[str], bytes]
+) -> None:
+    headers = await auth_headers(client)
+    # Edit only first_name & last_name (not full_name).
+    await client.patch(
+        "/api/v1/profiles/me",
+        headers=headers,
+        json={"first_name": "Ada", "last_name": "Byron"},
+    )
+    # Now upload a resume whose parsed name is different ("Jane Doe").
+    await upload_resume(client, headers, make_pdf(RESUME_TEXT))
+
+    profile = (await client.get("/api/v1/profiles/me", headers=headers)).json()["data"]
+    assert profile["first_name"] == "Ada"
+    assert profile["last_name"] == "Byron"
+    assert profile["full_name"] == "Ada Byron"

@@ -88,6 +88,9 @@ def question_key(field) -> str:
 
 
 def _derive_name_part(profile, part: str) -> str | None:
+    explicit = getattr(profile, part, None)
+    if isinstance(explicit, str) and explicit.strip():
+        return explicit.strip()
     full = (getattr(profile, "full_name", None) or "").strip()
     if not full:
         return None

@@ -94,3 +94,36 @@ async def test_worker_daily_purge_expired_once(database_engine, session, tmp_pat
     async with factory() as verify_session:
         remaining = {j.external_id for j in (await verify_session.execute(select(Job))).scalars().all()}
         assert remaining == {"ashby:active-worker"}
+
+
+@pytest.mark.asyncio
+async def test_captcha_blocked_company_preserved_across_reingest(session, tmp_path):
+    from app.repositories import jobs as job_repo
+
+    # Seed one job from BlockedCo and mark the company captcha_blocked.
+    first_csv = write_jobs_csv(
+        tmp_path / "blocked1.csv",
+        [job_row(ats_id="b1", company="BlockedCo", title="Role 1")],
+    )
+    await ingest_dataset(session, path=str(first_csv))
+    marked = await job_repo.mark_company_unavailable(session, "BlockedCo", "captcha_blocked", bump_inventory=True)
+    await session.commit()
+    assert marked == 1
+
+    # Re-ingest with an updated b1 and a brand-new b2 from BlockedCo + an active role from GoodCo.
+    second_csv = write_jobs_csv(
+        tmp_path / "blocked2.csv",
+        [
+            job_row(ats_id="b1", company="BlockedCo", title="Role 1 Updated"),
+            job_row(ats_id="b2", company="BlockedCo", title="Role 2 New"),
+            job_row(ats_id="g1", company="GoodCo", title="Good Role"),
+        ],
+    )
+    await ingest_dataset(session, path=str(second_csv))
+
+    eligible_jobs, total = await job_repo.list_jobs(session)
+    assert total == 1
+    assert [j.external_id for j in eligible_jobs] == ["ashby:g1"]
+    all_jobs = {j.external_id: j for j in (await session.execute(select(Job))).scalars().all()}
+    assert (all_jobs["ashby:b1"].raw_payload or {}).get("_turio_availability", {}).get("reason") == "captcha_blocked"
+    assert (all_jobs["ashby:b2"].raw_payload or {}).get("_turio_availability", {}).get("reason") == "captcha_blocked"

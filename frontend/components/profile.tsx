@@ -30,7 +30,16 @@ export function ProfileEditor({ onboarding = false }: { onboarding?: boolean }) 
   const [showAllAnswers, setShowAllAnswers] = useState(false);
   function selectResume(value: ResumeMeta | null) { setResume(value); }
   function markDirty() { setDirty(true); }
-  function populate(p: Profile) { setProfile(p); setSkills(p.skills.map(s => s.name).join(", ")); setRoles((p.preferred_roles || []).join(", ")); setDirty(false); setFormKey(k => k + 1); }
+  function populate(p: Profile) {
+    const parts = (p.full_name || "").trim().split(/\s+/).filter(Boolean);
+    const first = p.first_name ?? (parts.length ? parts[0] : null);
+    const last = p.last_name ?? (parts.length > 1 ? parts.slice(1).join(" ") : null);
+    setProfile({ ...p, first_name: first, last_name: last });
+    setSkills(p.skills.map(s => s.name).join(", "));
+    setRoles((p.preferred_roles || []).join(", "));
+    setDirty(false);
+    setFormKey(k => k + 1);
+  }
   useEffect(() => {
     if (!user) return;
     Promise.all([
@@ -53,7 +62,23 @@ export function ProfileEditor({ onboarding = false }: { onboarding?: boolean }) 
       setError((caught as Error).message);
     }
   }
-  function update(key: keyof Profile, value: unknown) { markDirty(); setProfile(p => p ? { ...p, [key]: value } : p); setNotice(""); }
+  function update(key: keyof Profile, value: unknown) {
+    markDirty();
+    setProfile(p => {
+      if (!p) return p;
+      const next: Profile = { ...p, [key]: value };
+      if (key === "first_name" || key === "last_name") {
+        const joined = [next.first_name, next.last_name].map(s => (s || "").trim()).filter(Boolean).join(" ");
+        next.full_name = joined || null;
+      } else if (key === "full_name") {
+        const parts = String(value || "").trim().split(/\s+/).filter(Boolean);
+        next.first_name = parts.length ? parts[0] : null;
+        next.last_name = parts.length > 1 ? parts.slice(1).join(" ") : null;
+      }
+      return next;
+    });
+    setNotice("");
+  }
   function choose(selected?: File) {
     if (!selected) { setFile(null); return; }
     if (!(selected.type === "application/pdf" || ((!selected.type || selected.type === "application/octet-stream") && /\.pdf$/i.test(selected.name))) || selected.size > 5 * 1024 * 1024) { setFile(null); setError("Choose a PDF of 5 MB or less."); return; }
@@ -72,8 +97,11 @@ export function ProfileEditor({ onboarding = false }: { onboarding?: boolean }) 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); if (!profile) return; setBusy(true); setError(""); setNotice("");
     const { id, version, skills: _, ...values } = profile;
+    const first_name = values.first_name?.trim() || null;
+    const last_name = values.last_name?.trim() || null;
+    const full_name = values.full_name?.trim() || [first_name, last_name].filter(Boolean).join(" ") || null;
     try {
-      populate(await api<Profile>("/profiles/me", { method: "PATCH", body: JSON.stringify({ ...values, expected_profile_version: version, projects: values.projects.map(project => ({ ...project, technologies: split(project.technologies.join(",")) })), skills: split(skills), preferred_roles: split(roles) }) }));
+      populate(await api<Profile>("/profiles/me", { method: "PATCH", body: JSON.stringify({ ...values, first_name, last_name, full_name, expected_profile_version: version, projects: values.projects.map(project => ({ ...project, technologies: split(project.technologies.join(",")) })), skills: split(skills), preferred_roles: split(roles) }) }));
       setNotice("Profile saved. Recommendations and application reviews will use this updated version.");
     } catch (error) { setError((error as Error).message); } finally { setBusy(false); }
   }
@@ -142,7 +170,7 @@ export function ProfileEditor({ onboarding = false }: { onboarding?: boolean }) 
     </section>
     {!profile ? !error && <Loading /> : <form onSubmit={save}>
       <section className={`panel form-panel matte-surface${hasResume && !hasSavedDetails ? " is-current-step" : ""}`}><h2>The essentials</h2><p className="muted">Only include information you want to reuse in applications. Your account email is {user?.email}.</p><div className="form-grid">
-        {([["full_name", "Full name", "text"], ["contact_email", "Application email (does not change login)", "email"], ["phone", "Phone number", "tel"], ["location", "Current location", "text"], ["linkedin_url", "LinkedIn URL", "url"], ["github_url", "GitHub URL", "url"], ["portfolio_url", "Portfolio URL", "url"]] as const).map(([key, label, type]) => <label key={key}>{label}<input name={key} type={type} value={profile[key] || ""} onChange={e => update(key, e.target.value || null)} /></label>)}
+        {([["first_name", "First name", "text"], ["last_name", "Last name", "text"], ["full_name", "Full name", "text"], ["contact_email", "Application email (does not change login)", "email"], ["phone", "Phone number", "tel"], ["location", "Current location", "text"], ["linkedin_url", "LinkedIn URL", "url"], ["github_url", "GitHub URL", "url"], ["portfolio_url", "Portfolio URL", "url"]] as const).map(([key, label, type]) => <label key={key}>{label}<input name={key} type={type} value={profile[key] || ""} onChange={e => update(key, e.target.value || null)} /></label>)}
         <label className="span-two">Preferred roles<input name="preferred_roles" value={roles} placeholder="Backend engineer, Software developer" onChange={e => { markDirty(); setRoles(e.target.value); }} /><span className="small muted">Separate roles with commas.</span></label>
         <label className="span-two">Skills<input name="skills" value={skills} placeholder="Python, FastAPI, PostgreSQL" onChange={e => { markDirty(); setSkills(e.target.value); }} /><span className="small muted">Separate skills with commas. These become matching evidence.</span></label>
       </div></section>

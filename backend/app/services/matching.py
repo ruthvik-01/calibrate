@@ -44,13 +44,11 @@ async def semantic_scores(session, user_id, profile, jobs, config) -> list[float
             await repo.store_vectors(session, buffered_values)
             if session.bind is not None and session.bind.dialect.name == "postgresql":
                 await session.commit()
-                await repo.lock_user(session, user_id)
             buffered_values = []
     if buffered_values:
         await repo.store_vectors(session, buffered_values)
         if session.bind is not None and session.bind.dialect.name == "postgresql":
             await session.commit()
-            await repo.lock_user(session, user_id)
 
     candidate_vec = np.array(cached[keys[0]], dtype=np.float32)
     job_matrix = np.array([cached[key] for key in keys[1:]], dtype=np.float32)
@@ -76,7 +74,6 @@ async def generate(session: AsyncSession, user_id: UUID, method: str = "sbert", 
     profile = await get_profile(session, user_id=user_id)
     if not candidate_text(profile).strip():
         raise AppError("MISSING_REQUIRED_FIELD", "Add skills, experience or preferred roles before matching.", 422)
-    await repo.lock_user(session, user_id)
     config = load_config()
     fingerprint = await job_repo.inventory_fingerprint(session)
     current = await repo.user_matches(session, user_id, method)
@@ -95,6 +92,9 @@ async def generate(session: AsyncSession, user_id: UUID, method: str = "sbert", 
             model_version=config["model_revision"],
             ranking_config_version=signature, inventory_hash=fingerprint, profile_version=profile.version,
             job_hash=job.content_hash, final_score=final, explanation_payload=evidence))
+    # Acquire user lock only for the final atomic swap so long SBERT reads/encoding
+    # never stall POST /applications or POST /runs for the same user.
+    await repo.lock_user(session, user_id)
     version_now = await session.scalar(select(Profile.version).where(Profile.user_id == user_id))
     if version_now != profile.version or await job_repo.inventory_fingerprint(session) != fingerprint:
         await session.rollback()
@@ -106,13 +106,24 @@ async def generate(session: AsyncSession, user_id: UUID, method: str = "sbert", 
     return await list_matches(session, user_id, method)
 
 
-async def list_matches(session: AsyncSession, user_id: UUID, method: str = "sbert", limit: int = 20, offset: int = 0) -> MatchPage:
+async def list_matches(
+    session: AsyncSession,
+    user_id: UUID,
+    method: str = "sbert",
+    limit: int = 20,
+    offset: int = 0,
+    exclude_applied: bool = False,
+    min_score: float | None = None,
+) -> MatchPage:
     if method != "sbert":
         raise AppError("VALIDATION_ERROR", "Only SBERT matching is supported.", 422)
     profile_version = await get_profile_version(session, user_id=user_id)
     fingerprint = await job_repo.inventory_fingerprint(session)
     signature = config_identity(load_config())
-    rows, total, stale = await repo.match_page(session, user_id, method, profile_version, fingerprint, signature, limit, offset)
+    rows, total, stale = await repo.match_page(
+        session, user_id, method, profile_version, fingerprint, signature, limit, offset,
+        exclude_applied=exclude_applied, min_score=min_score,
+    )
     return MatchPage(matches=[to_data(row, job) for row, job in rows], total=total,
                      limit=limit, offset=offset, method=method, stale=stale)
 

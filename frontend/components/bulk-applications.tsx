@@ -105,9 +105,22 @@ export function BulkApplications({
               : `${finishedCount} of ${trackedResults.length} processed by the browser agent`}
           </p>
         </div>
-        <span className="bulk-field-count">
-          {run.running && run.progress ? `${run.progress.done}/${run.progress.total}` : `${trackedResults.length} tracked`}
-        </span>
+        <div className="bulk-section-meta">
+          <span className="bulk-field-count">
+            {run.running && run.progress ? `${run.progress.done}/${run.progress.total}` : `${trackedResults.length} tracked`}
+          </span>
+          {!run.running && (
+            <button
+              type="button"
+              className="agent-activity-dismiss"
+              aria-label="Clear agent activity"
+              title="Dismiss agent activity"
+              onClick={() => run.clear()}
+            >
+              ×
+            </button>
+          )}
+        </div>
       </div>
       {run.running && run.progress && (
         <div className="progress-track" style={{ marginTop: 12, marginBottom: 8 }}>

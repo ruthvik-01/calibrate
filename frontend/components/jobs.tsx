@@ -16,6 +16,8 @@ import { useMobileGlass } from "@/lib/use-mobile-glass";
 import { BulkApplications } from "./bulk-applications";
 import { useBulkRun } from "./bulk-run";
 
+const SBERT_MIN_SCORE = 0.4;
+
 export function Jobs({ initialTab = "all" }: { initialTab?: "all" | "matches" }) {
   const { user } = useSession();
   const router = useRouter();
@@ -43,6 +45,13 @@ export function Jobs({ initialTab = "all" }: { initialTab?: "all" | "matches" })
     setVersion(value=>value+1);
   }
   const run = useBulkRun();
+  const wasRunningRef = useRef(false);
+  useEffect(() => {
+    if (wasRunningRef.current && !run.running) {
+      setVersion(value => value + 1);
+    }
+    wasRunningRef.current = run.running;
+  }, [run.running]);
   useEffect(() => {
     const ids = Object.keys(run.unavailable);
     if (!ids.length) return;
@@ -55,10 +64,18 @@ export function Jobs({ initialTab = "all" }: { initialTab?: "all" | "matches" })
     setLoading(true); setError("");
     const task = tab === "all"
       ? api<JobPage>(`/jobs?limit=12&offset=${offset}&${query}`).then(value => { if (active) setJobs(value); })
-      : api<MatchPage>(`/matches?method=${method}&limit=12&offset=${offset}`).then(value => { if (active) setMatches(value); });
+      : api<MatchPage>(`/matches?method=${method}&limit=12&offset=${offset}&exclude_applied=true&min_score=${SBERT_MIN_SCORE}`).then(value => { if (active) { setMatches(value); if (offset > 0 && offset >= value.total) setOffset(0); } });
     task.catch(error => { if (active) setError(error.message); }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [user, tab, query, offset, method, version]);
+  }, [user, tab, query, offset, method, version, run.submissionVersion]);
+  useEffect(() => {
+    if (!user || tab === "matches") return;
+    let active = true;
+    api<MatchPage>(`/matches?method=${method}&limit=1&offset=0&exclude_applied=true&min_score=${SBERT_MIN_SCORE}`)
+      .then(value => { if (active) setMatches(prev => prev && prev.total === value.total && prev.stale === value.stale ? prev : value); })
+      .catch(() => {});
+    return () => { active = false; };
+  }, [user, tab, method, version, run.submissionVersion]);
   function search(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); const data = new FormData(event.currentTarget); const params = new URLSearchParams();
     data.forEach((value, key) => { if (String(value).trim()) params.set(key, String(value).trim()); });
@@ -83,14 +100,14 @@ export function Jobs({ initialTab = "all" }: { initialTab?: "all" | "matches" })
     setSbertCount(clamped);
     setBusy(true); setError("");
     try {
-      const data = await api<MatchPage>(`/matches?method=sbert&limit=${clamped}&offset=0`);
+      const data = await api<MatchPage>(`/matches?method=sbert&limit=${clamped}&offset=0&exclude_applied=true&min_score=${SBERT_MIN_SCORE}`);
       if (!data.matches.length) {
-        setNotice(data.stale ? "Your SBERT matches are stale. Click Refresh my matches first." : "No SBERT matches yet. Click Refresh my matches first.");
+        setNotice(data.stale ? "Your SBERT matches are stale. Click Refresh my matches first." : "No unapplied SBERT matches found at this threshold. Click Refresh my matches to update.");
         setTab("matches");
         return;
       }
       setSelected(Object.fromEntries(data.matches.map(item => [item.job.id, item.job])));
-      setNotice(`Selected top ${data.matches.length} SBERT-matched jobs. Use Bulk applications below to prepare or start automatic submission.`);
+      setNotice(`Selected top ${data.matches.length} unapplied SBERT-matched jobs. Use Bulk applications below to prepare or start automatic submission.`);
     } catch (caught) {
       setError((caught as Error).message);
     } finally {
@@ -170,7 +187,7 @@ export function Jobs({ initialTab = "all" }: { initialTab?: "all" | "matches" })
       onChange={value => { setTab(value); setOffset(0); }}
       items={[
         { value: "all", label: "All opportunities" },
-        { value: "matches", label: "For you" },
+        { value: "matches", label: matches ? `For you (${matches.total.toLocaleString()})` : "For you" },
       ]}
     />
     {tab === "all" ? (
@@ -212,7 +229,14 @@ export function Jobs({ initialTab = "all" }: { initialTab?: "all" | "matches" })
         <div className="filters minimal-search-card">
           <div style={{ margin: 0, flex: 1 }}>
             <p className="small muted" style={{ margin: 0 }}>Matching method</p>
-            <p style={{ margin: "4px 0 0", fontWeight: 500 }}>SBERT semantic + structured signals</p>
+            <p style={{ margin: "4px 0 0", fontWeight: 500 }}>
+              SBERT semantic + structured signals
+            </p>
+            <p className="small muted" style={{ margin: "4px 0 0" }}>
+              {matches
+                ? `${matches.total.toLocaleString()} ${matches.total === 1 ? "job" : "jobs"} matched with SBERT (unapplied, score ≥ ${Math.round(SBERT_MIN_SCORE * 100)}%)`
+                : "Counting unapplied SBERT matches…"}
+            </p>
           </div>
           <GlassButton material="tinted" size="sm" pull={pull} tempo={tempo} className="calibrate-glass-primary" disabled={busy} onClick={generate}>{busy ? "Working…" : "Refresh my matches"}</GlassButton>
         </div>

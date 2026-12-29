@@ -161,3 +161,72 @@ def test_baselines_and_weight_validation(tmp_path, monkeypatch):
     monkeypatch.setattr(get_settings(), "ranking_config_path", str(path))
     with pytest.raises(ValueError):
         load_config()
+
+
+async def test_exclude_applied_filters_non_cancelled_applications(client, session, tmp_path):
+    from app.models.application import Application
+
+    headers, path = await seed(client, session, tmp_path)
+    write_jobs_csv(path, [
+        job_row(ats_id="one", title="Python Engineer", description="Python and PostgreSQL"),
+        job_row(ats_id="two", title="Backend Python Dev", description="Python FastAPI PostgreSQL"),
+        job_row(ats_id="three", title="Graphic Designer", description="Illustration and typography"),
+        job_row(ats_id="four", title="Data Python Engineer", description="Python SQL"),
+    ])
+    await ingest_dataset(session, path=str(path))
+    from sqlalchemy import select
+    from uuid import UUID
+    from app.models.user import User
+
+    generated = (await client.post("/api/v1/matches", headers=headers, json={"method": "sbert"})).json()["data"]
+    assert generated["total"] == 4
+    by_ats = {row["job"]["external_id"]: row["job"] for row in generated["matches"]}
+
+    # Mark one submitted, one pending (created), and one cancelled.
+    uid = (await session.execute(select(User.id))).scalar_one()
+    session.add_all([
+        Application(user_id=uid, job_id=UUID(by_ats["ashby:one"]["id"]), application_url="https://example.com/apply/one", status="submitted"),
+        Application(user_id=uid, job_id=UUID(by_ats["ashby:two"]["id"]), application_url="https://example.com/apply/two", status="created"),
+        Application(user_id=uid, job_id=UUID(by_ats["ashby:three"]["id"]), application_url="https://example.com/apply/three", status="cancelled"),
+    ])
+    await session.commit()
+
+    unfiltered = (await client.get("/api/v1/matches?method=sbert", headers=headers)).json()["data"]
+    assert unfiltered["total"] == 4
+
+    filtered = (await client.get("/api/v1/matches?method=sbert&exclude_applied=true", headers=headers)).json()["data"]
+    assert filtered["total"] == 2
+    assert filtered["stale"] is False
+    external_ids = {row["job"]["external_id"] for row in filtered["matches"]}
+    assert external_ids == {"ashby:three", "ashby:four"}
+
+
+async def test_min_score_filters_matches_and_updates_total(client, session, tmp_path):
+    headers, _ = await seed(client, session, tmp_path)
+    generated = (await client.post("/api/v1/matches", headers=headers, json={"method": "sbert"})).json()["data"]
+    assert generated["total"] == 2
+    top_score = generated["matches"][0]["final_score"]
+    bottom_score = generated["matches"][1]["final_score"]
+    assert top_score > bottom_score
+
+    threshold = (top_score + bottom_score) / 2.0
+    filtered = (await client.get(f"/api/v1/matches?method=sbert&min_score={threshold:.6f}", headers=headers)).json()["data"]
+    assert filtered["total"] == 1
+    assert filtered["stale"] is False
+    assert len(filtered["matches"]) == 1
+    assert filtered["matches"][0]["final_score"] >= threshold
+
+    # Out-of-range min_score values are rejected.
+    assert (await client.get("/api/v1/matches?method=sbert&min_score=-0.1", headers=headers)).status_code == 422
+    assert (await client.get("/api/v1/matches?method=sbert&min_score=1.1", headers=headers)).status_code == 422
+
+
+async def test_exclude_applied_and_min_score_preserve_stale_flag(client, session, tmp_path):
+    headers, _ = await seed(client, session, tmp_path)
+    await client.post("/api/v1/matches", headers=headers, json={"method": "sbert"})
+    await client.patch("/api/v1/profiles/me", headers=headers, json={"skills": ["Illustrator"]})
+
+    stale = (await client.get("/api/v1/matches?method=sbert&exclude_applied=true&min_score=0.99", headers=headers)).json()["data"]
+    assert stale["stale"] is True
+    assert stale["total"] == 0
+    assert stale["matches"] == []

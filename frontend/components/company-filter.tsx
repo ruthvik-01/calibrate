@@ -8,6 +8,7 @@ type Company = { company: string; slug: string };
 
 export function CompanyFilter() {
   const id = useId();
+  const root = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const [text, setText] = useState("");
   const [selected, setSelected] = useState<Company | null>(null);
@@ -33,13 +34,42 @@ export function CompanyFilter() {
     return () => { current = false; clearTimeout(timer); };
   }, [text, open]);
 
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (root.current && !root.current.contains(event.target as Node)) {
+        setOpen(false);
+        setActive(-1);
+      }
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setOpen(false);
+        setActive(-1);
+      }
+    };
+    const form = input.current?.form;
+    const onSubmit = () => {
+      setOpen(false);
+      setActive(-1);
+    };
+    document.addEventListener("pointerdown", onPointerDown, true);
+    document.addEventListener("keydown", onKeyDown, true);
+    form?.addEventListener("submit", onSubmit);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown, true);
+      document.removeEventListener("keydown", onKeyDown, true);
+      form?.removeEventListener("submit", onSubmit);
+    };
+  }, [open]);
+
   function choose(company: Company) {
     setText(company.company); setSelected(company); setOpen(false); setActive(-1);
   }
   const resolvedCompany = selected?.company
     || suggestions.find(company => company.company.toLowerCase() === text.trim().toLowerCase() || company.slug.toLowerCase() === text.trim().toLowerCase())?.company
     || text.trim();
-  return <div className="company-filter" onBlur={event => {
+  return <div ref={root} className="company-filter" onBlur={event => {
     if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
   }}>
     <label htmlFor={id}>Company</label>

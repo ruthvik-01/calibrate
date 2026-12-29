@@ -21,6 +21,7 @@ export type BulkProgress = { done: number; total: number; label: string; started
 type Context = {
   running: boolean;
   progress: BulkProgress | null;
+  submissionVersion: number;
   notice: string;
   error: string;
   results: Record<string, BulkResult>;
@@ -43,6 +44,7 @@ const BulkRunContext = createContext<Context | null>(null);
 export function BulkRunProvider({ children }: { children: ReactNode }) {
   const [running, setRunning] = useState(false);
   const [progress, setProgress] = useState<BulkProgress | null>(null);
+  const [submissionVersion, setSubmissionVersion] = useState(0);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [results, setResults] = useState<Record<string, BulkResult>>({});
@@ -176,18 +178,24 @@ export function BulkRunProvider({ children }: { children: ReactNode }) {
             ? "Submitted — employer confirmed receipt."
             : String(application.events.at(-1)?.event_data.message || `Finished with status: ${application.status.replaceAll("_", " ")}`);
           next[result.job.id] = { job: result.job, application, stage, active: false, queued: false, startedAt, finishedAt: Date.now(), liveStatus: { stage: application.status, message: finalMsg } };
+          if (application.status === "submitted" || application.status === "verification_failed") {
+            setSubmissionVersion(v => v + 1);
+          }
         } catch (caught) {
           if (caught instanceof ApiError && caught.code === "JOB_UNAVAILABLE") {
             delete next[result.job.id];
             setUnavailable(values => ({ ...values, [result.job.id]: true }));
           } else {
-            if (stage === "submit") {
+            if (stage === "submit" || stage === "review") {
               try { application = await api<Application>(`/applications/${application.id}`); } catch { /* Check manually; never replay a submission. */ }
             }
             const errMsg = application.status === "submitted" ? undefined : `${(caught as Error).message}${stage === "submit" ? " Check status in the application; no automatic retry." : ""}`;
             next[result.job.id] = { job: result.job, application, stage, active: false, queued: false, startedAt, finishedAt: Date.now(),
               error: errMsg,
               liveStatus: { stage: application.status === "submitted" ? "submitted" : "failed", message: errMsg || "Submitted — employer confirmed receipt." } };
+            if (application.status === "submitted" || application.status === "verification_failed") {
+              setSubmissionVersion(v => v + 1);
+            }
           }
         } finally {
           stopPoll();
@@ -202,11 +210,15 @@ export function BulkRunProvider({ children }: { children: ReactNode }) {
     if (!jobs.length) return;
     const approvedAt = Date.now();
     setRunning(true); setError(""); stopRef.current = false;
-    const next = { ...resultsRef.current };
+    const next: Record<string, BulkResult> = {};
     for (const job of jobs) {
+      const prev = resultsRef.current[job.id];
+      const reusableApp = prev?.application && !["submitted", "cancelled"].includes(prev.application.status)
+        ? prev.application
+        : undefined;
       next[job.id] = {
-        ...next[job.id],
         job,
+        application: reusableApp,
         stage: "prepare",
         queued: true,
         active: false,
@@ -246,8 +258,12 @@ export function BulkRunProvider({ children }: { children: ReactNode }) {
           next[job.id] = { job, application, stage: "prepare", queued: false, active: false, startedAt, finishedAt: Date.now(), liveStatus: { stage: application.status, message: doneMsg } };
         } catch (caught) {
           const msg = (caught as Error).message;
+          const isUnavailable = caught instanceof ApiError && (caught.code === "JOB_UNAVAILABLE" || (caught.code === "CONFLICT" && caught.message === "The application deadline has passed."));
+          if (application?.id && !isUnavailable) {
+            try { application = await api<Application>(`/applications/${application.id}`); } catch { /* Keep last known state. */ }
+          }
           next[job.id] = { job, application, stage: "prepare", queued: false, active: false, startedAt, finishedAt: Date.now(), error: msg, liveStatus: { stage: "failed", message: msg } };
-          if (caught instanceof ApiError && (caught.code === "JOB_UNAVAILABLE" || (caught.code === "CONFLICT" && caught.message === "The application deadline has passed."))) {
+          if (isUnavailable) {
             setUnavailable(values => ({ ...values, [job.id]: true }));
           }
         } finally {
@@ -264,8 +280,15 @@ export function BulkRunProvider({ children }: { children: ReactNode }) {
   }, [write, startAgentPoller, setLiveForJob]);
 
   const submitReady = useCallback(async () => {
-    await submitPrepared(resultsRef.current, Date.now());
-  }, []);
+    const activeOnly: Record<string, BulkResult> = {};
+    for (const [id, result] of Object.entries(resultsRef.current)) {
+      if (result.application && !result.error && !heldRef.current[id] && automaticBlocker(result.application) === null) {
+        activeOnly[id] = result;
+      }
+    }
+    write(activeOnly);
+    await submitPrepared(activeOnly, Date.now());
+  }, [write]);
 
   const requestStop = useCallback(() => {
     stopRef.current = true;
@@ -287,7 +310,7 @@ export function BulkRunProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
-  return <BulkRunContext.Provider value={{ running, progress, notice, error, results, heldForReview, unavailable, acknowledgeUnavailable,
+  return <BulkRunContext.Provider value={{ running, progress, submissionVersion, notice, error, results, heldForReview, unavailable, acknowledgeUnavailable,
     setHeldForReview, setError, setNotice, prepare, submitReady, requestStop, clear, mergeResults, refreshResults }}>
     {children}
   </BulkRunContext.Provider>;

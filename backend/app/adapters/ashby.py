@@ -157,25 +157,23 @@ class AshbyAdapter:
         self.check_url(url)
         os.environ.setdefault("ANONYMIZED_TELEMETRY", "false")
         try:
-            from browser_use import Browser
             from playwright.async_api import async_playwright
         except ImportError as exc:
             raise AppError("BROWSER_ACTION_FAILED", "Install the optional browser dependencies and Chromium first.", 503) from exc
         settings = get_settings()
-        browser = Browser(headless=settings.browser_headless, executable_path=settings.browser_executable_path,
-                          enable_default_extensions=False, allowed_domains=["jobs.ashbyhq.com"],
-                          keep_alive=False)
+        browser = None
         playwright = None
         context = None
-        connection = None
         try:
             host = urlparse(url).hostname
             set_stage(self.app_id, "launching_browser", "Opening headless Chrome browser…", host=host)
             async with asyncio.timeout(settings.browser_timeout_seconds):
-                await browser.start()
                 playwright = await async_playwright().start()
-                connection = await playwright.chromium.connect_over_cdp(browser.cdp_url)
-                context = await connection.new_context(service_workers="block", accept_downloads=False)
+                launch_kwargs = {"headless": settings.browser_headless}
+                if settings.browser_executable_path:
+                    launch_kwargs["executable_path"] = settings.browser_executable_path
+                browser = await playwright.chromium.launch(**launch_kwargs)
+                context = await browser.new_context(service_workers="block", accept_downloads=False)
                 page = await context.new_page()
                 page.set_default_timeout(15000)
                 allowed = {"jobs.ashbyhq.com", "app.ashbyhq.com", "assets.ashbyhq.com", "cdn.ashbyprd.com", "fonts.googleapis.com", "fonts.gstatic.com"}
@@ -246,12 +244,12 @@ class AshbyAdapter:
         except AppError:
             raise
         except Exception as exc:
+            logger.warning("ashby_browser_error", exc_info=True)
             raise AppError("BROWSER_ACTION_FAILED", "Browser assistance stopped. No successful submission is claimed; continue manually or inspect the application event.", 503) from exc
         finally:
-            was_error = sys.exc_info()[0] is not None
             cleanup_errors = []
-            for name, resource, method in (("context", context, "close"), ("connection", connection, "close"),
-                                           ("browser", browser, "kill"), ("playwright", playwright, "stop")):
+            for name, resource, method in (("context", context, "close"),
+                                           ("browser", browser, "close"), ("playwright", playwright, "stop")):
                 if resource is None:
                     continue
                 try:
@@ -260,8 +258,6 @@ class AshbyAdapter:
                     cleanup_errors.append(name)
             if cleanup_errors:
                 logger.warning("browser_cleanup_failed", extra={"extra_fields": {"resources": cleanup_errors}})
-                if not was_error and "browser" in cleanup_errors:
-                    raise AppError("BROWSER_ACTION_FAILED", "Browser cleanup failed; no successful operation is claimed.", 503)
 
     async def schema(self, page):
         set_stage(self.app_id, "reading_form", "Inspecting employer form fields & controls…", host=urlparse(page.url).hostname)

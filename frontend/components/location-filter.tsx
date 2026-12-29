@@ -8,6 +8,7 @@ type LocationOption = { location: string; count: number };
 
 export function LocationFilter() {
   const id = useId();
+  const root = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const [text, setText] = useState("");
   const [selected, setSelected] = useState<string | null>(null);
@@ -51,6 +52,35 @@ export function LocationFilter() {
     };
   }, [text, open]);
 
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (root.current && !root.current.contains(event.target as Node)) {
+        setOpen(false);
+        setActive(-1);
+      }
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setOpen(false);
+        setActive(-1);
+      }
+    };
+    const form = input.current?.form;
+    const onSubmit = () => {
+      setOpen(false);
+      setActive(-1);
+    };
+    document.addEventListener("pointerdown", onPointerDown, true);
+    document.addEventListener("keydown", onKeyDown, true);
+    form?.addEventListener("submit", onSubmit);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown, true);
+      document.removeEventListener("keydown", onKeyDown, true);
+      form?.removeEventListener("submit", onSubmit);
+    };
+  }, [open]);
+
   function choose(loc: string) {
     setText(loc);
     setSelected(loc);
@@ -60,6 +90,7 @@ export function LocationFilter() {
 
   return (
     <div
+      ref={root}
       className="company-filter"
       onBlur={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
@@ -84,7 +115,7 @@ export function LocationFilter() {
         onValueChange={(val) => {
           setText(val);
           setSelected(null);
-          setOpen(true);
+          setOpen(val.length > 0 || document.activeElement === input.current);
           setActive(-1);
         }}
         onKeyDown={(event) => {

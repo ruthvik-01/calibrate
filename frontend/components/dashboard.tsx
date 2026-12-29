@@ -5,11 +5,15 @@ import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import type { MatchPage, Profile, ResumeMeta, Summary } from "@/lib/types";
 import { useSession } from "./session";
+import { useBulkRun } from "./bulk-run";
 import { Empty, JobCard, Loading, Notice, Workspace } from "./ui";
 import { FocusJourneyCard, type WorkflowStep } from "./workflow-guide";
 
+const SBERT_MIN_SCORE = 0.4;
+
 export function Dashboard() {
   const { user } = useSession();
+  const run = useBulkRun();
   const [data, setData] = useState<{ profile: Profile; summary: Summary; resume: ResumeMeta | null } | null>(null);
   const [matches, setMatches] = useState<MatchPage | null>(null);
   const [matchError, setMatchError] = useState("");
@@ -24,16 +28,16 @@ export function Dashboard() {
     ])
       .then(([profile, summary, resume]) => { if (active) setData({ profile, summary, resume }); })
       .catch(error => { if (active) setError(error.message); });
-    api<MatchPage>("/matches?limit=3").then(value => { if (active) setMatches(value); })
+    api<MatchPage>(`/matches?method=sbert&limit=3&exclude_applied=true&min_score=${SBERT_MIN_SCORE}`).then(value => { if (active) setMatches(value); })
       .catch(error => { if (active) setMatchError(error.message); });
     return () => { active = false; };
-  }, [user]);
+  }, [user, run.submissionVersion]);
   const s = data?.summary;
   const needsAttention = s?.needs_attention ?? 0;
   const submitted = s?.total ? s.submitted / s.total * 100 : 0;
   const active = s?.total ? s.in_progress / s.total * 100 : 0;
   const attention = s?.total ? needsAttention / s.total * 100 : 0;
-  const greetingName = data?.profile.full_name?.split(" ")[0] || user?.email.split("@")[0] || "There";
+  const greetingName = data?.profile.first_name || data?.profile.full_name?.split(" ")[0] || user?.email.split("@")[0] || "There";
   const inProgress = s?.in_progress ?? 0;
   const total = s?.total ?? 0;
   const hasResume = !!data?.resume;
@@ -72,7 +76,7 @@ export function Dashboard() {
       id: "matches",
       step: 2,
       title: "Match jobs",
-      detail: step2Done ? `${matchCount} matched roles` : "Rank jobs against your profile",
+      detail: step2Done ? `${matchCount.toLocaleString()} matched roles` : "Rank jobs against your profile",
       status: statusFor(1),
       href: "/jobs?tab=matches",
     },

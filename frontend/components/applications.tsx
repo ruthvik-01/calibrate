@@ -55,7 +55,7 @@ export function Applications({ initialOutcome = "" }: { initialOutcome?: string 
     api<ApplicationPage>(query)
       .then(value => { if (active) setData(value); }).catch(error => { if (active) setError(error.message); }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [user, offset, outcome, version, view]);
+  }, [user, offset, outcome, version, view, run.submissionVersion]);
   const allBulkSelected = bulkApps.length > 0 && bulkApps.every(app => !!selected[app.job.id]);
   const toggleSelectAll = () => {
     setSelected(values => {

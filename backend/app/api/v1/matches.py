@@ -24,10 +24,19 @@ async def generate(payload: MatchRequest, user_id: CurrentUserId, session: Sessi
 
 
 @router.get("", response_model=Envelope[MatchPage])
-async def list_matches(user_id: CurrentUserId, session: SessionDep, method: MatchMethod = "sbert",
-                       limit: Annotated[int, Query(ge=1, le=500)] = 20,
-                       offset: Annotated[int, Query(ge=0)] = 0):
-    return envelope(await matching.list_matches(session, user_id, method, limit, offset))
+async def list_matches(
+    user_id: CurrentUserId,
+    session: SessionDep,
+    method: MatchMethod = "sbert",
+    limit: Annotated[int, Query(ge=1, le=500)] = 20,
+    offset: Annotated[int, Query(ge=0)] = 0,
+    exclude_applied: bool = False,
+    min_score: Annotated[float | None, Query(ge=0.0, le=1.0)] = None,
+):
+    return envelope(await matching.list_matches(
+        session, user_id, method, limit, offset,
+        exclude_applied=exclude_applied, min_score=min_score,
+    ))
 
 
 @router.get("/{match_id}", response_model=Envelope[MatchData])

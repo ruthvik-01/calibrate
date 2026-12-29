@@ -388,3 +388,33 @@ async def test_ingestion_does_not_touch_profile_or_resume_tables(
     after = (await client.get("/api/v1/profiles/me", headers=headers)).json()["data"]
     assert after["id"] == profile_id
     assert after["skills"] == []
+
+
+async def test_word_boundary_search_filters_intern_and_india(
+    client: AsyncClient, session: AsyncSession, tmp_path: Path
+) -> None:
+    write_jobs_csv(
+        tmp_path / "boundary.csv",
+        [
+            job_row(ats_id="j1", title="Software Intern", location="Bangalore, India"),
+            job_row(ats_id="j2", title="Backend Engineer (Intern)", location="Remote - India"),
+            job_row(ats_id="j3", title="Internal Tools Engineer", location="Indianapolis, IN"),
+            job_row(ats_id="j4", title="International Account Manager", location="Indiana, USA"),
+        ],
+    )
+    await ingest_dataset(session, path=str(tmp_path / "boundary.csv"))
+    headers = await auth_headers(client)
+
+    intern_resp = (await client.get("/api/v1/jobs?q=intern", headers=headers)).json()["data"]
+    assert intern_resp["total"] == 2
+    assert {j["title"] for j in intern_resp["jobs"]} == {
+        "Software Intern",
+        "Backend Engineer (Intern)",
+    }
+
+    india_resp = (await client.get("/api/v1/jobs?location=India", headers=headers)).json()["data"]
+    assert india_resp["total"] == 2
+    assert {j["location"] for j in india_resp["jobs"]} == {
+        "Bangalore, India",
+        "Remote - India",
+    }

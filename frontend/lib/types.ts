@@ -3,7 +3,7 @@ export type Experience = { company: string | null; title: string | null; start_d
 export type Education = { institution: string | null; degree: string | null; field: string | null; start_date: string | null; end_date: string | null };
 export type Project = { name: string | null; description: string | null; technologies: string[] };
 export type Profile = {
-  id: string; version: number; full_name: string | null; phone: string | null; location: string | null;
+  id: string; version: number; first_name?: string | null; last_name?: string | null; full_name: string | null; phone: string | null; location: string | null;
   contact_email: string | null; summary: string | null; certifications: string[] | null; achievements: string[] | null;
   linkedin_url: string | null; github_url: string | null; portfolio_url: string | null;
   preferred_roles: string[] | null; work_authorization_status: string | null; sponsorship_required: boolean | null;

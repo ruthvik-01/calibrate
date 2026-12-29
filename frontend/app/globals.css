@@ -42,11 +42,11 @@
     --space-6: 24px;
     --space-8: 32px;
 
-    /* Typography (softui.md §4 & §6) */
-    --font-serif: "EB Garamond", "Cormorant Garamond", Georgia, serif;
+    /* Typography (single sans system) */
     --font-sans: "Inter", "Plus Jakarta Sans", system-ui, sans-serif;
+    --font-serif: var(--font-sans);
     --font-ui: var(--font-sans);
-    --font-display: var(--font-serif);
+    --font-display: var(--font-sans);
 
     /* Semantic aliases mapped to Soft UI tokens */
     --canvas: var(--surface);
@@ -221,7 +221,7 @@ p {
 
 h1,
 h2 {
-    font-family: var(--font-serif);
+    font-family: var(--font-sans);
     font-weight: 500;
     line-height: 1.16;
     letter-spacing: -.02em;
@@ -237,7 +237,7 @@ h2 {
 }
 
 h3 {
-    font-family: var(--font-serif);
+    font-family: var(--font-sans);
     font-weight: 600;
     font-size: 21px;
     line-height: 1.35
@@ -333,7 +333,7 @@ dd,
     display: flex;
     align-items: center;
     flex-shrink: 0;
-    font-family: var(--font-serif);
+    font-family: var(--font-sans);
     font-size: 28px;
     font-weight: 600;
     letter-spacing: -.03em;
@@ -1095,7 +1095,7 @@ body:has(main.landing) .site-footer {
 
 .job-card h3 {
     min-height: 50px;
-    font-family: var(--font-serif);
+    font-family: var(--font-sans);
     font-size: 22px;
     font-weight: 600
 }
@@ -4064,6 +4064,35 @@ summary:active {
     justify-content: space-between;
     gap: 12px;
     flex-wrap: wrap;
+}
+
+.bulk-section-meta {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+}
+
+.agent-activity-dismiss {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    border-radius: 999px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--text-muted);
+    font-size: 16px;
+    line-height: 1;
+    transition: background var(--motion-fast) ease, color var(--motion-fast) ease, border-color var(--motion-fast) ease;
+}
+
+.agent-activity-dismiss:hover {
+    background: var(--neutral-soft);
+    border-color: var(--hairline);
+    color: var(--text);
 }
 
 .bulk-shared-grid {

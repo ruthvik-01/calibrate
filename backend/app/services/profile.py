@@ -28,11 +28,23 @@ logger = logging.getLogger(__name__)
 _ENTITY_FIELDS = frozenset({"skills", "experiences", "educations", "projects"})
 
 
+def _split_full_name(full_name: str | None) -> tuple[str | None, str | None]:
+    parts = (full_name or "").strip().split()
+    if not parts:
+        return None, None
+    return parts[0], (" ".join(parts[1:]) if len(parts) >= 2 else None)
+
+
 def to_profile_data(profile: Profile, entities: ProfileEntities) -> ProfileWithEntities:
+    derived_first, derived_last = _split_full_name(profile.full_name)
+    first_name = profile.first_name if profile.first_name is not None else derived_first
+    last_name = profile.last_name if profile.last_name is not None else derived_last
     return ProfileWithEntities(
         id=profile.id,
         version=profile.version,
         full_name=profile.full_name,
+        first_name=first_name,
+        last_name=last_name,
         contact_email=profile.contact_email,
         summary=profile.summary,
         certifications=profile.certifications,
@@ -178,6 +190,33 @@ async def update_profile(
             edited = set(profile.user_edited_fields or [])
             edited.add(name)
             profile.user_edited_fields = sorted(edited)
+
+    # Keep first_name, last_name, and full_name synchronized without clobbering
+    # explicit multi-word first or last names when both are provided.
+    edited = set(profile.user_edited_fields or [])
+    has_first = "first_name" in changes
+    has_last = "last_name" in changes
+    has_full = "full_name" in changes
+    if has_full and not (has_first and has_last):
+        derived_first, derived_last = _split_full_name(profile.full_name)
+        if not has_first:
+            profile.first_name = derived_first
+            edited.add("first_name")
+        if not has_last:
+            profile.last_name = derived_last
+            edited.add("last_name")
+    elif (has_first or has_last) and not has_full:
+        derived_first, derived_last = _split_full_name(profile.full_name)
+        eff_first = profile.first_name if (has_first or profile.first_name is not None) else derived_first
+        eff_last = profile.last_name if (has_last or profile.last_name is not None) else derived_last
+        if not has_first and profile.first_name is None:
+            profile.first_name = eff_first
+        if not has_last and profile.last_name is None:
+            profile.last_name = eff_last
+        joined = " ".join(p.strip() for p in (eff_first, eff_last) if p and p.strip())
+        profile.full_name = joined or None
+        edited.add("full_name")
+    profile.user_edited_fields = sorted(edited)
 
     # Rows the user submits are authored by the user, so they carry no resume
     # provenance. Extraction is the only source that sets source_resume_id.

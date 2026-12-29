@@ -5,6 +5,7 @@ from uuid import UUID
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.models.application import Application
 from app.models.matching import Embedding, JobMatch
 from app.models.user import User
 from app.models.job import Job
@@ -53,21 +54,57 @@ async def user_matches(session: AsyncSession, user_id: UUID, method: str) -> lis
     return list(rows.all())
 
 
-async def match_page(session, user_id, method, profile_version, inventory_hash, signature, limit, offset):
+async def match_page(
+    session,
+    user_id,
+    method,
+    profile_version,
+    inventory_hash,
+    signature,
+    limit,
+    offset,
+    exclude_applied: bool = False,
+    min_score: float | None = None,
+):
     conditions = [eligible(), JobMatch.user_id == user_id, JobMatch.method == method]
-    fresh_conditions = conditions + [JobMatch.profile_version == profile_version,
-                                     JobMatch.inventory_hash == inventory_hash,
-                                     JobMatch.ranking_config_version == signature]
-    # One scan answers both counts. They used to be two separate full scans of
-    # the user's matches, and this endpoint runs on every page view.
+    fresh_version = [
+        JobMatch.profile_version == profile_version,
+        JobMatch.inventory_hash == inventory_hash,
+        JobMatch.ranking_config_version == signature,
+    ]
+    filter_conditions = []
+    if min_score is not None:
+        filter_conditions.append(JobMatch.final_score >= min_score)
+    if exclude_applied:
+        applied_exists = (
+            select(Application.id)
+            .where(
+                Application.user_id == user_id,
+                Application.job_id == JobMatch.job_id,
+                Application.status != "cancelled",
+            )
+            .exists()
+        )
+        filter_conditions.append(~applied_exists)
+
+    # One scan answers both staleness counts. They used to be two separate full
+    # scans of the user's matches, and this endpoint runs on every page view.
     counts = select(
         func.count(),
-        func.count().filter(*fresh_conditions),
+        func.count().filter(*fresh_version),
     ).select_from(JobMatch).join(Job, Job.id == JobMatch.job_id).where(*conditions)
-    total, fresh = (await session.execute(counts)).one()
+    total_all, fresh_all = (await session.execute(counts)).one()
+    fresh_conditions = conditions + fresh_version + filter_conditions
+    if filter_conditions:
+        # Keep subqueries out of aggregate FILTER(...) for PostgreSQL compatibility.
+        total = (await session.execute(
+            select(func.count()).select_from(JobMatch).join(Job, Job.id == JobMatch.job_id).where(*fresh_conditions)
+        )).scalar_one()
+    else:
+        total = fresh_all
     rows = (await session.execute(select(JobMatch, Job).join(Job, Job.id == JobMatch.job_id)
         .where(*fresh_conditions).order_by(JobMatch.final_score.desc(), JobMatch.job_id).limit(limit).offset(offset))).all()
-    return rows, fresh, fresh != total
+    return rows, total, fresh_all != total_all
 
 
 async def owned_match(session: AsyncSession, user_id: UUID, match_id: UUID) -> JobMatch | None:

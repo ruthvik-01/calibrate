@@ -89,6 +89,7 @@ async def ingest_records(
         session, name=source_name, source_type=source_type, base_url=base_url
     )
     known = await job_repo.existing_hashes(session, source.id)
+    blocked_companies = await job_repo.captcha_blocked_companies(session)
     summary = IngestSummary()
     pending: list[dict] = []
     queued: dict[str, int] = {}
@@ -123,6 +124,14 @@ async def ingest_records(
                 continue
 
             if previous is None:
+                if blocked_companies and job.company.casefold() in blocked_companies:
+                    values = {
+                        **values,
+                        "raw_payload": {
+                            **(values.get("raw_payload") or {}),
+                            "_turio_availability": blocked_companies[job.company.casefold()],
+                        },
+                    }
                 queued[job.external_id] = len(pending)
                 pending.append({"external_id": job.external_id, **values})
                 summary.inserted += 1
