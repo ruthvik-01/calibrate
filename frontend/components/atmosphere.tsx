@@ -77,8 +77,6 @@ export function Atmosphere() {
   useEffect(() => {
     const element = canvas.current;
     if (!visible || !element) return;
-    const deviceMemory = (navigator as { deviceMemory?: number }).deviceMemory;
-    if (window.innerWidth < 768 || (deviceMemory !== undefined && deviceMemory <= 4)) return;
     const gl = element.getContext("webgl2", { alpha: true, antialias: false, premultipliedAlpha: true });
     if (!gl) return;
     const shader = (type: number, source: string) => {
@@ -123,14 +121,24 @@ export function Atmosphere() {
       }
     };
     const geometry = () => {
-      const width = innerWidth, height = innerHeight, scale = Math.min(window.devicePixelRatio || 1, 1.5);
+      const rect = element.getBoundingClientRect();
+      const width = Math.max(innerWidth, Math.round(rect.width));
+      const height = Math.max(innerHeight, Math.round(rect.height));
+      const scale = Math.min(window.devicePixelRatio || 1, 1.5);
       element.width = Math.round(width * scale); element.height = Math.round(height * scale);
       gl.viewport(0, 0, element.width, element.height);
       gl.uniform2f(uniform("uView"), width, height); gl.uniform1f(uniform("uScale"), scale);
       const copy = document.querySelector(".landing-hero > div, .auth-layout");
       const r = copy?.getBoundingClientRect();
       gl.uniform2f(uniform("uCenter"), r ? r.x + r.width / 2 : width / 2, r ? height - r.y - r.height / 2 : height * .55);
-      gl.uniform2f(uniform("uHole"), r ? Math.max(220, r.width / 2 + 80) : width * .3, r ? Math.max(160, Math.min(r.height / 2 + 64, height * .46)) : height * .22);
+      const isMobile = width < 768;
+      const holeX = isMobile
+        ? Math.min(width * 0.34, Math.max(96, r ? r.width / 2 + 16 : width * 0.28))
+        : (r ? Math.max(220, r.width / 2 + 80) : width * 0.3);
+      const holeY = isMobile
+        ? Math.min(height * 0.22, Math.max(96, r ? r.height / 2 + 24 : height * 0.18))
+        : (r ? Math.max(160, Math.min(r.height / 2 + 64, height * 0.46)) : height * 0.22);
+      gl.uniform2f(uniform("uHole"), holeX, holeY);
     };
     const swatch = document.createElement("canvas"); swatch.width = swatch.height = 1;
     const paint = swatch.getContext("2d", { willReadFrequently: true });

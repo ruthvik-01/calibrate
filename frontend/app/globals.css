@@ -2250,12 +2250,14 @@ body:has(main.auth-layout) .site-footer {
 .atmosphere {
     display: none;
     position: fixed;
-    inset: 0;
+    top: 0;
+    left: 0;
+    width: 100vw;
+    height: 100lvh;
+    min-height: 100dvh;
     z-index: -1;
     overflow: hidden;
-    pointer-events: none;
-    -webkit-mask-image: radial-gradient(ellipse 55% 28% at 50% 44%, transparent 35%, #000 86%);
-    mask-image: radial-gradient(ellipse 55% 28% at 50% 44%, transparent 35%, #000 86%)
+    pointer-events: none
 }
 
 body:has(main.landing) .atmosphere,
@@ -2586,7 +2588,7 @@ body:has(main.auth-layout) .atmosphere {
     }
 
     .landing {
-        padding-top: 40px
+        padding-top: 0
     }
 
     .landing h1 {
@@ -2594,7 +2596,8 @@ body:has(main.auth-layout) .atmosphere {
     }
 
     .landing-hero {
-        min-height: 70svh
+        min-height: calc(100svh - 80px);
+        min-height: calc(100dvh - 80px)
     }
 
     .hero-copy {
