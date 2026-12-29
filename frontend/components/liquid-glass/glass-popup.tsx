@@ -175,7 +175,8 @@ ${TEMPO_CSS}
 ${[...RIDE, '--glass-list-lit'].map((name) => `@property ${name}{syntax:'*';inherits:false}`).join('\n')}
 [data-glass-popup]{isolation:isolate;overflow:visible!important;background:transparent}
 [data-glass-popup][data-glass-off]{background:rgb(255 255 255 / .86);border:1px solid rgb(0 0 0 / .1);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px)}
-:is(.dark,[data-theme=dark]) [data-glass-popup][data-glass-off]{background:rgb(23 23 23 / .86);border-color:rgb(255 255 255 / .14)}
+:is(.dark,[data-theme=dark]) [data-glass-popup][data-glass-off]{background:rgb(24 24 27 / .94);border-color:rgb(255 255 255 / .16);color:#f4f4f6;box-shadow:0 12px 32px rgba(0,0,0,.55)}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) [data-glass-popup][data-glass-off]{background:rgb(24 24 27 / .94);border-color:rgb(255 255 255 / .16);color:#f4f4f6;box-shadow:0 12px 32px rgba(0,0,0,.55)}}
 [data-glass-popup]:not([data-glass-off]) :is([role=listbox],[role=menu],[data-glass-list]){opacity:var(--glass-out,0)}
 [data-glass-popup]:not([data-glass-off]) :is([role=option],[role=menuitem],[data-glass-item]){--glass-in:clamp(0,calc((var(--glass-items,0) - var(--glass-i,0) * var(--glass-gap)) / var(--glass-fade)),1);opacity:calc(var(--glass-base,1) * var(--glass-in));translate:0 calc((1 - var(--glass-in)) * 6px)}
 [data-glass-popup] :is([role=option],[role=menuitem],[data-glass-item])[data-disabled]{--glass-base:.4}
@@ -1029,8 +1030,9 @@ function createMorph(matchWidth: boolean, opening: GlassPopupOpening, from: Glas
   const setTrigger = (canvas: HTMLCanvasElement | null) => {
     const el = canvas?.parentElement
     const ctx = canvas?.getContext('2d')
+    if (el) host = el
     engine = getGlassEngine()
-    if (!canvas || !el || !ctx || !engine) return () => {}
+    if (!canvas || !el || !ctx || !engine) return () => { if (host === el) host = null }
     const e = engine
     host = el
     el.dataset.glassAnchor = ''
@@ -1464,7 +1466,10 @@ function createMorph(matchWidth: boolean, opening: GlassPopupOpening, from: Glas
     const e = getGlassEngine()
     if (!e) {
       el.dataset.glassOff = ''
-      return () => {}
+      if (matchWidth && host) el.style.minWidth = `${host.offsetWidth}px`
+      return () => {
+        if (matchWidth) el.style.minWidth = ''
+      }
     }
     engine = e
     content = el
