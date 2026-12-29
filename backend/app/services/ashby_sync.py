@@ -8,7 +8,11 @@ from dataclasses import dataclass
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.adapters.job_sources.ashby_api import AshbyAPIAdapter
+from app.adapters.job_sources.ashby_api import (
+    AshbyAPIAdapter,
+    is_faulty_job,
+    is_supported_ashby_url,
+)
 from app.core.config import get_settings
 from app.core.time import utcnow
 from app.models.application import Application
@@ -54,7 +58,16 @@ async def prune_non_working_jobs(
     referenced = set((await session.execute(select(Application.job_id).distinct())).scalars().all())
     rows = (
         await session.execute(
-            select(Job.id, Job.external_id, Job.ats, Job.application_url, Job.raw_payload)
+            select(
+                Job.id,
+                Job.external_id,
+                Job.ats,
+                Job.application_url,
+                Job.title,
+                Job.company,
+                Job.description,
+                Job.raw_payload,
+            )
         )
     ).all()
 
@@ -65,11 +78,18 @@ async def prune_non_working_jobs(
     close_dead_ashby = 0
     dirty_jobs: list[tuple[object, dict]] = []
 
-    for job_id, ext_id, ats, app_url, raw_payload in rows:
-        is_hosted_ashby = ats == "ashby" and isinstance(app_url, str) and app_url.startswith("https://jobs.ashbyhq.com/")
-        if not is_hosted_ashby:
+    for job_id, ext_id, ats, app_url, title, company, description, raw_payload in rows:
+        bad_reason: str | None = None
+        if ats != "ashby":
+            bad_reason = "unsupported_ats_removed"
+        elif not is_supported_ashby_url(app_url):
+            bad_reason = "unsupported_ashby_url"
+        elif is_faulty_job(title, company, description):
+            bad_reason = "faulty_or_test_posting"
+
+        if bad_reason is not None:
             if job_id in referenced:
-                updated = _mark_closed_payload(raw_payload, "unsupported_ats_removed", now_iso)
+                updated = _mark_closed_payload(raw_payload, bad_reason, now_iso)
                 if updated != (raw_payload or {}):
                     dirty_jobs.append((job_id, updated))
                     close_non_ashby += 1

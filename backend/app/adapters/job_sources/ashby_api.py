@@ -16,9 +16,64 @@ import httpx
 from app.adapters.job_sources.base import JobSourceAdapter
 
 _ASHBY_HOST = "jobs.ashbyhq.com"
+_ASHBY_SEGMENT_RE = re.compile(r"^[a-zA-Z0-9_-]+$")
+_TEST_COMPANIES = frozenset({"reteam", "test", "demo", "example"})
+_FAULTY_TITLE_RE = re.compile(
+    r"(^|\s)(test job|test role|dummy|placeholder|do not apply)(\s|$)",
+    re.IGNORECASE,
+)
+_BARE_URL_RE = re.compile(r"^https?://\S+$", re.IGNORECASE)
+_FAULTY_DESC_RE = re.compile(
+    r"TEST BOARD|example public job posting|WE ARE NOT ACCEPTING ANY ADDITIONAL CANDIDATES|"
+    r"no longer accepting applications|position has been filled|this role is closed",
+    re.IGNORECASE,
+)
 _TAG_RE = re.compile(r"<[^>]+>")
 _SPACE_RE = re.compile(r"\s+")
 _APP_DATA_RE = re.compile(r"window\.__appData\s*=\s*(\{.*?\});", re.DOTALL)
+
+
+def is_supported_ashby_url(url: str | None) -> bool:
+    """Match AshbyAdapter.check_url exactly (HTTPS jobs.ashbyhq.com/<org>/<job_id>[/application])."""
+    if not url or not isinstance(url, str):
+        return False
+    try:
+        parts = urlparse(url)
+        port = parts.port
+    except ValueError:
+        return False
+    if parts.scheme != "https" or parts.hostname != _ASHBY_HOST or port not in {None, 443}:
+        return False
+    if parts.username or parts.password:
+        return False
+    path = parts.path.strip("/").split("/")
+    if len(path) not in {2, 3}:
+        return False
+    if any(not _ASHBY_SEGMENT_RE.fullmatch(part) for part in path):
+        return False
+    if len(path) == 3 and path[-1] != "application":
+        return False
+    return True
+
+
+def is_faulty_job(title: str | None, company: str | None, description: str | None) -> bool:
+    """Return True for test, placeholder, empty, bare-URL, or closed-in-text postings."""
+    if not title or not title.strip() or not company or not company.strip():
+        return True
+    if company.strip().casefold() in _TEST_COMPANIES:
+        return True
+    if _FAULTY_TITLE_RE.search(title):
+        return True
+    if not description:
+        return True
+    desc = description.strip()
+    if len(desc) < 15:
+        return True
+    if _BARE_URL_RE.fullmatch(desc):
+        return True
+    if _FAULTY_DESC_RE.search(desc):
+        return True
+    return False
 
 
 def extract_ashby_logo(html_text: str) -> str | None:
@@ -115,13 +170,15 @@ class AshbyAPIAdapter(JobSourceAdapter):
         job_url = (job.get("jobUrl") or "").strip()
         if not job_id or not title or not job_url:
             return None
-        # Only collect postings whose apply URL is hosted on jobs.ashbyhq.com (auto-submittable).
-        parsed_apply = urlparse(apply_url)
-        if parsed_apply.scheme != "https" or parsed_apply.hostname != _ASHBY_HOST:
+        # Only collect postings whose apply URL matches our hosted Ashby adapter.
+        if not is_supported_ashby_url(apply_url):
             return None
         comp = job.get("compensation") or {}
         salary_summary = comp.get("compensationTierSummary") or comp.get("scrapeableCompensationSalarySummary")
         description = (job.get("descriptionPlain") or "").strip() or _strip_html(job.get("descriptionHtml"))
+        final_description = description or f"{title} at {company}"
+        if is_faulty_job(title, company, final_description):
+            return None
         record: dict[str, Any] = {
             "ats_type": "ashby",
             "ats_id": job_id,
@@ -136,7 +193,7 @@ class AshbyAPIAdapter(JobSourceAdapter):
             "department": job.get("department"),
             "team": job.get("team"),
             "salary_summary": salary_summary,
-            "description": description or f"{title} at {company}",
+            "description": final_description,
             "raw": job,
         }
         if logo_url:
