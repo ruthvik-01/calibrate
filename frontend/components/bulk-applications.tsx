@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useEffect, useState, type Dispatch, type SetStateAction } from "react";
 import { saveApplicationAnswers, type ApplicationAnswerInput } from "@/lib/api";
-import { automaticBlocker, BATCH_SIZE_PRESETS, estimateBulkSeconds, followUpContext, formatBulkDuration } from "@/lib/bulk";
+import { automaticBlocker, BATCH_SIZE_PRESETS, estimateBulkSeconds, followUpContext, formatBulkDuration, isSalaryExpectationField } from "@/lib/bulk";
 import type { Application, Field, Job } from "@/lib/types";
 import { Empty, Notice, Status } from "./ui";
 import { Select } from "./select";
@@ -203,20 +203,23 @@ export function BulkApplications({
       automaticBlocker(result.application) === null,
   );
 
-  const sharedQuestions = new Map<string, { field: Field; application: Application; count: number }>();
+  const sharedQuestions = new Map<string, { field: Field; application: Application; count: number; isSalary: boolean }>();
   for (const result of selectedResults) {
     const application = result.application;
     if (!application || !["needs_input", "ready_for_review"].includes(application.status)) continue;
     for (const field of application.fields) {
+      const isSalary = isSalaryExpectationField(field);
       const key = `${field.input_type}:${field.normalized_intent}:${field.label.toLowerCase().replaceAll("résumé", "resume").replace(/[^a-z0-9 ]/g, " ").trim().replace(/\s+/g, " ")}:${JSON.stringify(field.options)}`;
       const isContactFact =
         ["full_name", "first_name", "last_name", "current_employer", "email", "phone", "location", "linkedin_url", "github_url", "portfolio_url"].includes(field.normalized_intent) &&
         ["text", "email", "tel", "url"].includes(field.input_type);
-      const canonicalKey = isContactFact
-        ? `contact:${field.normalized_intent}`
-        : ["sponsorship_required", "work_authorization_status"].includes(field.normalized_intent)
-          ? `canonical:${field.normalized_intent}:${field.input_type}:${JSON.stringify(field.options)}`
-          : key;
+      const canonicalKey = isSalary
+        ? `salary:${application.id}:${field.id}`
+        : isContactFact
+          ? `contact:${field.normalized_intent}`
+          : ["sponsorship_required", "work_authorization_status"].includes(field.normalized_intent)
+            ? `canonical:${field.normalized_intent}:${field.input_type}:${JSON.stringify(field.options)}`
+            : key;
       if (
         field.input_type === "file" ||
         (field.input_type === "checkbox" && field.required) ||
@@ -231,7 +234,7 @@ export function BulkApplications({
       const previous = sharedQuestions.get(canonicalKey);
       sharedQuestions.set(
         canonicalKey,
-        previous ? { ...previous, count: previous.count + 1 } : { field, application, count: 1 },
+        previous ? { ...previous, count: previous.count + 1 } : { field, application, count: 1, isSalary },
       );
     }
   }
@@ -246,7 +249,7 @@ export function BulkApplications({
         const value = sharedValues[key];
         if (value === undefined || value === null || value === "" || (Array.isArray(value) && !value.length)) continue;
         const entry = byApp.get(question.application.id) ?? { application: question.application, answers: [] };
-        entry.answers.push({ field_id: question.field.id, value, user_confirmed: true, save_for_reuse: true });
+        entry.answers.push({ field_id: question.field.id, value, user_confirmed: true, save_for_reuse: !question.isSalary });
         byApp.set(question.application.id, entry);
       }
       for (const { application, answers } of byApp.values()) {
@@ -285,15 +288,21 @@ export function BulkApplications({
         <span className="bulk-field-count">{sharedQuestions.size} remaining</span>
       </div>
       <div className="bulk-shared-grid">
-        {Array.from(sharedQuestions, ([key, { field, application, count }]) => {
+        {Array.from(sharedQuestions, ([key, { field, application, count, isSalary }]) => {
           const index = application.fields.findIndex((item) => item.id === field.id);
           const context = followUpContext(application.fields, index);
           return (
           <div key={key} className="bulk-shared-field">
+            {isSalary && (
+              <Link href={`/applications/${application.id}`} className="bulk-field-job-context">
+                <strong>{application.job.title}</strong>
+                <span>· {application.job.company}</span>
+              </Link>
+            )}
             <div className="bulk-shared-field-head">
               <span>{context && <span className="bulk-field-context">{context}<br /></span>}{field.label} *</span>
               <span className="bulk-field-count">
-                {count} {count === 1 ? "app" : "apps"}
+                {isSalary ? "Role-specific" : `${count} ${count === 1 ? "app" : "apps"}`}
               </span>
             </div>
             {field.input_type === "select" || field.input_type === "multiselect" ? (

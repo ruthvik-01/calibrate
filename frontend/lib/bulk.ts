@@ -122,6 +122,12 @@ export function formatBulkDuration(seconds: number): string {
   return rem ? `~${hrs}h ${rem}m` : `~${hrs}h`;
 }
 
+const SALARY_EXPECTATION_RE = /\b(?:salary|compensation|pay\s+expectation|expected\s+pay|desired\s+pay|base\s+pay|total\s+comp(?:ensation)?|expected\s+ctc|current\s+ctc|ctc)\b/i;
+
+export function isSalaryExpectationField(field: Pick<Field, "label" | "help_text" | "normalized_intent">): boolean {
+  return SALARY_EXPECTATION_RE.test(`${field.label} ${field.help_text || ""} ${field.normalized_intent || ""}`);
+}
+
 export function sharedQuestionKey(field: Field): string | null {
   if (field.input_type === "file" || (field.input_type === "checkbox" && field.required)) return null;
   if (["full_name", "first_name", "last_name", "current_employer", "email", "phone", "location", "linkedin_url", "github_url", "portfolio_url"].includes(field.normalized_intent)

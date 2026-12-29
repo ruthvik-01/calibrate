@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { api, requestKey, safeExternalUrl, saveApplicationAnswers, type ApplicationAnswerInput } from "@/lib/api";
-import { filledValue, sharedQuestionKey } from "@/lib/bulk";
+import { filledValue, isSalaryExpectationField, sharedQuestionKey } from "@/lib/bulk";
 import type { Application, ApplicationPage, Field, Job } from "@/lib/types";
 import { useSession } from "./session";
 import { CompanyLogo, Empty, Loading, Notice, PageHeading, Pagination, SegmentedTabs, Status, Workspace } from "./ui";
@@ -348,7 +348,7 @@ export function ApplicationDetail({ applicationId, reviewMode = false }: { appli
       {app.fields.length > 0 && <section className={`panel detail-panel matte-surface${formPrepared && !isSubmitted ? " is-current-step" : ""}`} style={{ marginTop: 24 }}><h2>{visibleFields.length ? "Missing information" : "Your answers are ready"}</h2><p className="small muted" style={{ marginBottom: 22 }}>Your resume, profile and saved answers are reused automatically. New answers are saved for future applications. Only required questions need your attention; unanswered optional fields are skipped.</p>
         {filledFields.length > 0 && <details className="answer-summary" style={{ marginBottom: 22 }}><summary>View filled answers ({filledFields.length})</summary><dl>{filledFields.map(field => <div className="answer-row" key={field.id}><dt>{field.label}</dt><dd title={field.input_type === "file" ? "Your stored original resume is selected." : filledValue(field)}>{field.input_type === "file" ? "Your stored original resume is selected." : filledValue(field)}</dd>{field.help_text && <span className="help">{field.help_text}</span>}</div>)}</dl><div className="actions"><Link className="inline-link" href="/profile">Edit profile</Link>{filledFields.some(f => f.input_type !== "file") && <button type="button" className="text-button" disabled={locked} onClick={() => setShowFilled(value => !value)}>{showFilled ? "Hide filled fields" : "Edit filled answers"}</button>}</div></details>}
         <form onSubmit={saveAnswers}>
-          {visibleFields.map(field => <div className="field-row" key={field.id}><label>{field.label}{field.required ? " *" : " (optional)"}
+          {visibleFields.map(field => <div className="field-row" key={field.id}>{isSalaryExpectationField(field) && <span className="bulk-field-job-context"><strong>{app.job.title}</strong><span>· {app.job.company}</span></span>}<label>{field.label}{field.required ? " *" : " (optional)"}
             {field.input_type === "file" ? <span className="muted small">{field.value ? "Your stored original resume is selected." : "No resume selected. Upload one in your profile, then use Apply with Agent again."}</span> :
               field.input_type === "checkbox" ? <input name={`field-${field.field_key}`} type="checkbox" checked={field.value === true} disabled={locked} onChange={e => change(field.id, e.target.checked)} /> :
                 field.input_type === "multiselect" ? <Select multiple describedBy={field.help_text ? `field-help-${field.id}` : undefined} value={Array.isArray(field.value) ? field.value : []} disabled={locked} onChange={value => change(field.id, value)} options={field.options} /> :

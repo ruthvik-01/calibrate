@@ -5,10 +5,18 @@ const {
   approvalFingerprint,
   batchApprovalFresh,
   filledValue,
+  isSalaryExpectationField,
   companyConcurrencyKey,
   runWithConcurrency,
   estimateBulkSeconds,
 } = require('../frontend/lib/bulk.ts');
+assert.equal(isSalaryExpectationField({ label: 'What are your salary expectations?', help_text: null, normalized_intent: 'unknown' }), true);
+assert.equal(isSalaryExpectationField({ label: 'Expected compensation', help_text: null, normalized_intent: 'unknown' }), true);
+assert.equal(isSalaryExpectationField({ label: 'Expected CTC (INR)', help_text: null, normalized_intent: 'unknown' }), true);
+assert.equal(isSalaryExpectationField({ label: 'Desired pay', help_text: null, normalized_intent: 'unknown' }), true);
+assert.equal(isSalaryExpectationField({ label: 'Additional details', help_text: 'Please share your expected pay range', normalized_intent: 'unknown' }), true);
+assert.equal(isSalaryExpectationField({ label: 'LinkedIn URL', help_text: null, normalized_intent: 'linkedin_url' }), false);
+assert.equal(isSalaryExpectationField({ label: 'Work authorization', help_text: null, normalized_intent: 'work_authorization_status' }), false);
 const ready = { id: 'application', job: { id: 'job', title: 'Engineer', company: 'Synthetic Company' }, application_url: 'https://employer.invalid', resume_id: 'resume', profile_version: 3,
   status: 'ready_for_review', manual_submission_required: false, missing_fields: [],
   fields: [{ field_key: 'name', label: 'Name', input_type: 'text', required: true, options: [],
