@@ -21,8 +21,8 @@ def _w(text, x0, x1, top, bottom=None):
     return {"text": text, "x0": x0, "x1": x1, "top": top, "bottom": bottom if bottom is not None else top + 10}
 
 
-def test_parser_version_bumped_to_v8():
-    assert PARSER_VERSION == "rules-v8-universal-pdf"
+def test_parser_version_bumped_to_v9():
+    assert PARSER_VERSION == "rules-v9-universal-pdf"
 
 
 def test_normalize_text_strips_cid_icons_and_collapses_spaced_caps_headings():
@@ -130,3 +130,52 @@ def test_skills_preserve_slash_terms_and_expanded_aliases():
     parsed = parse_resume(text)
     lowered = {s.lower() for s in parsed.skills}
     assert {"ui/ux", "tcp/ip", "pl/sql", "ci/cd", "python"} <= lowered
+
+
+def test_two_line_experience_does_not_split_bullets_or_duplicate_company():
+    text = (
+        "Ruthvik P\n"
+        "Experience\n"
+        "Cloud, DevOps & AI Intern | May 2026 - Present\n"
+        "Edubot Technologies\n"
+        "- Built CI/CD pipelines using GitHub Actions.\n"
+        "- Deployed containerized FastAPI services.\n"
+        "- Automated cloud monitoring checks.\n"
+    )
+    parsed = parse_resume(text)
+    assert len(parsed.experiences) == 1
+    exp = parsed.experiences[0]
+    assert exp.company == "Edubot Technologies"
+    assert exp.title == "Cloud, DevOps & AI Intern"
+    assert exp.start_date.year == 2026
+    assert exp.start_date.month == 5
+    assert exp.end_date is None
+    assert "Built CI/CD pipelines" in (exp.description or "")
+    assert "Automated cloud monitoring" in (exp.description or "")
+
+
+def test_linkedin_subdomain_inline_and_schemeless_annotation():
+    import io
+    from pypdf import PdfWriter
+    from pypdf.generic import DictionaryObject, ArrayObject, FloatObject, NameObject, TextStringObject
+    from app.services.resume_text import extract_text
+
+    parsed = parse_resume("Ruthvik P\nhttps://in.linkedin.com/in/ruthvik-p/\n")
+    assert parsed.linkedin_url == "https://in.linkedin.com/in/ruthvik-p"
+
+    parsed_inline = parse_resume("Ruthvik P\nruthvik@example.com | LinkedIn: @ruthvik-p\n")
+    assert parsed_inline.linkedin_url == "https://www.linkedin.com/in/ruthvik-p"
+
+    writer = PdfWriter()
+    page = writer.add_blank_page(width=612, height=792)
+    # Create minimal PDF with text + schemeless LinkedIn annotation
+    from reportlab.pdfgen import canvas
+    buf = io.BytesIO()
+    c = canvas.Canvas(buf, pagesize=(612, 792))
+    c.drawString(50, 740, "Ruthvik P")
+    c.drawString(50, 720, "LinkedIn")
+    c.linkURL("linkedin.com/in/ruthvik-p", (50, 715, 110, 732), relative=0)
+    c.save()
+    extracted = extract_text(buf.getvalue(), "application/pdf")
+    assert "https://linkedin.com/in/ruthvik-p" in extracted
+    assert parse_resume(extracted).linkedin_url == "https://linkedin.com/in/ruthvik-p"

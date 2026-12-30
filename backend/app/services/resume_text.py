@@ -160,19 +160,25 @@ def extract_text(data: bytes, mime_type: str) -> str:
                         if phone_val and len(phone_val) <= 40 and phone_val not in links and len(links) < 64:
                             links.append(phone_val)
                         continue
+                    if not re.match(r"^[a-zA-Z][a-zA-Z0-9+.-]*://", uri) and (
+                        uri.lower().startswith("www.")
+                        or re.match(r"^(?:[a-z]{2,3}\.)?(?:linkedin\.com|github\.com)/", uri, re.I)
+                    ):
+                        uri = "https://" + uri
                     parts = urlparse(uri)
                     if not (parts.scheme in {"http", "https"} and parts.hostname and not parts.username and not parts.password and len(uri) <= 2048):
                         continue
                     host = parts.hostname.lower()
                     if host in _IGNORED_LINK_HOSTS:
                         continue
+                    is_linkedin_host = host == "linkedin.com" or host.endswith(".linkedin.com")
                     path_parts = [p for p in parts.path.split("/") if p]
-                    if "linkedin.com" in host and path_parts and path_parts[0].lower() == "company":
+                    if is_linkedin_host and path_parts and path_parts[0].lower() == "company":
                         continue
                     if host in {"github.com", "www.github.com"} and len(path_parts) >= 2:
                         continue
                     is_personal_profile = (
-                        ("linkedin.com" in host and len(path_parts) >= 2 and path_parts[0].lower() == "in")
+                        (is_linkedin_host and len(path_parts) >= 2 and path_parts[0].lower() == "in")
                         or (host in {"github.com", "www.github.com"} and len(path_parts) == 1)
                     )
                     # Accept personal LinkedIn/GitHub links on any page; keep

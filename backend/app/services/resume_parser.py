@@ -145,7 +145,7 @@ _PRESENT = re.compile(r"\b(present|current|now|ongoing|till\s+date|to\s+date|to\
 
 _EMAIL = re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+")
 _PHONE = re.compile(r"(?:\+?\d[\d\s().-]{7,}\d)")
-_URL = re.compile(r"https?://[^\s,;)]+|(?:www\.)[^\s,;)]+|(?<![\w@./-])(?:linkedin\.com/in|github\.com)/[^\s,;)]+", re.IGNORECASE)
+_URL = re.compile(r"https?://[^\s,;)]+|(?:www\.)[^\s,;)]+|(?<![\w@./-])(?:[a-z]{2,3}\.)?(?:www\.)?(?:linkedin\.com/in|github\.com)/[^\s,;)]+", re.IGNORECASE)
 _BARE_URL = re.compile(r"(?<![\w@./-])(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+(?:tech|xyz|site|online|edu|info|ca|de|uk|com|me|dev|io|net|org|app|co|ai|in)\b(?:/[^\s,;)]+)?", re.I)
 
 # Words that look like a name line but are not one.
@@ -358,10 +358,27 @@ def _parse_experiences(lines: list[str]) -> list[ParsedExperience]:
         cleaned = _strip_bullet(line)
         title, company = _split_header_line(cleaned)
         return bool(title and company and len(cleaned) <= 180 and not _DESCRIPTION_START.match(cleaned))
+    def pair_header(idx):
+        if idx + 1 >= len(lines):
+            return False
+        a, b = lines[idx], lines[idx + 1]
+        if not a.strip() or not b.strip():
+            return False
+        if _BULLET_PREFIX.match(a) or _BULLET_PREFIX.match(b):
+            return False
+        ca, cb = _strip_bullet(a), _strip_bullet(b)
+        if len(ca) > 180 or len(cb) > 180:
+            return False
+        if _DESCRIPTION_START.match(ca) or _DESCRIPTION_START.match(cb):
+            return False
+        title, company = _split_header_line(f"{ca} | {cb}")
+        return bool(title and company)
     entries, current = [], []
-    if any(header(line) for line in lines):
+    if any(header(line) for line in lines) or any(pair_header(i) for i in range(len(lines) - 1)):
         seen_header = False
-        for index, line in enumerate(lines):
+        index = 0
+        while index < len(lines):
+            line = lines[index]
             following = [v.strip() for v in lines[index + 1:index + 4] if v.strip()]
             multiline_header = (index > 0 and not lines[index - 1].strip()
                 and bool(_TITLE_KEYWORDS & set(line.lower().split()))
@@ -373,20 +390,33 @@ def _parse_experiences(lines: list[str]) -> list[ParsedExperience]:
                     entries.extend([current] if seen_header else _blocks(current))
                 current = [line]
                 seen_header = True
-            elif line.strip() or not seen_header:
+                index += 1
+                continue
+            if pair_header(index):
+                if current:
+                    entries.extend([current] if seen_header else _blocks(current))
+                current = [line, lines[index + 1]]
+                seen_header = True
+                index += 2
+                continue
+            if line.strip() or not seen_header:
                 current.append(line)
+            index += 1
         if current: entries.append(current)
     else:
         entries = _blocks(lines)
     for block in entries:
         text = "\n".join(block)
         dates = _dates_in(text)
+        body_start = 1
         title, company = _split_header_line(_strip_bullet(block[0]))
         if not title and not company and len(block) > 1 and all(
             len(line.strip()) <= 180 and not _DESCRIPTION_START.match(_strip_bullet(line)) for line in block[:2]):
             # An explicitly separate company and role line has the same
-            # evidence as an inline header; preserve descriptions unchanged.
+            # evidence as an inline header; omit the consumed header line from description.
             title, company = _split_header_line(" | ".join(_strip_bullet(line) for line in block[:2]))
+            if title and company:
+                body_start = 2
         description_lines = [_strip_bullet(line) for line in block[1:] if line.strip()]
         experiences.append(
             ParsedExperience(
@@ -573,11 +603,11 @@ def _extract_contact(header_lines: list[str], text: str) -> dict[str, str | None
         return [url if re.match(r"https?://", url, re.I) else "https://" + url for url in raw if url]
 
     def _find_linkedin(urls: list[str], source: str) -> str | None:
-        found = next((url for url in urls if re.match(r"https?://(?:www\.)?linkedin\.com/in/[^/\s]+", url, re.I)), None)
+        found = next((url.rstrip("/") for url in urls if re.match(r"https?://(?:[a-z]{2,3}\.)?(?:www\.)?linkedin\.com/in/[^/\s]+", url, re.I)), None)
         if found is None:
-            short = next((re.fullmatch(r"https?://(?:www\.)?linkedin\.com/([\w-]+)/?", url, re.I) for url in urls
-                if re.fullmatch(r"https?://(?:www\.)?linkedin\.com/([\w-]+)/?", url, re.I)), None)
-            handle = re.search(r"^\s*LinkedIn\s*:\s*@?([\w-]+)\s*$", source, re.I | re.M)
+            short = next((re.fullmatch(r"https?://(?:[a-z]{2,3}\.)?(?:www\.)?linkedin\.com/([\w-]+)/?", url, re.I) for url in urls
+                if re.fullmatch(r"https?://(?:[a-z]{2,3}\.)?(?:www\.)?linkedin\.com/([\w-]+)/?", url, re.I)), None)
+            handle = re.search(r"\bLinkedIn\s*:\s*@?([\w-]+)", source, re.I)
             username = short.group(1) if short else handle.group(1) if handle else None
             if username and username.casefold() not in {"in", "company", "jobs", "feed", "school", "learning"}:
                 found = "https://www.linkedin.com/in/" + username
