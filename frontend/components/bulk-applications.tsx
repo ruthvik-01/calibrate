@@ -502,35 +502,32 @@ export function BulkApplications({
         style={{ marginBottom: 24 }}
       >
         <div className="bulk-panel-head">
-          <div className="bulk-panel-title">
-            <h2>Bulk applications</h2>
-            <span className="small muted">
-              {selectedCount} selected
-              {selectedCount > 0 ? ` · Est. ${formatBulkDuration(estimateBulkSeconds(selectedCount, bulkMode))}` : ""}
-            </span>
-          </div>
+          <h2>Bulk applications</h2>
+          <span className="bulk-eta">
+            {selectedCount > 0 ? `Est. ${formatBulkDuration(estimateBulkSeconds(selectedCount, bulkMode))}` : "—"}
+          </span>
         </div>
 
         {sbertBatch && (
           <div className="sbert-batch-bar">
-            <div className="sbert-batch-head">
-              <span className="small muted">Top SBERT</span>
-              <span className="small muted">{formatBulkDuration(estimateBulkSeconds(sbertBatch.count, bulkMode))}</span>
-            </div>
-            <div className="sbert-presets">
-              {BATCH_SIZE_PRESETS.map((preset) => (
-                <button
-                  key={preset}
-                  type="button"
-                  className={`button secondary small sbert-preset-btn${sbertBatch.count === preset ? " is-active" : ""}`}
-                  disabled={busy}
-                  onClick={() => sbertBatch.onCountChange(preset)}
-                >
-                  {preset}
-                </button>
-              ))}
-            </div>
-            <div className="sbert-custom-row">
+            <div className="sbert-left">
+              <span className="bulk-row-label">Top SBERT</span>
+              <div className="sbert-presets" role="group" aria-label="Top SBERT presets">
+                {BATCH_SIZE_PRESETS.map((preset) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    className={`sbert-preset-btn${sbertBatch.count === preset ? " is-active" : ""}`}
+                    disabled={busy}
+                    onClick={() => {
+                      sbertBatch.onCountChange(preset);
+                      sbertBatch.onSelect(preset);
+                    }}
+                  >
+                    {preset}
+                  </button>
+                ))}
+              </div>
               <input
                 name="sbert_batch_count"
                 className="sbert-batch-input"
@@ -540,51 +537,97 @@ export function BulkApplications({
                 max={500}
                 value={sbertBatch.count}
                 disabled={busy}
-                onChange={(e) => sbertBatch.onCountChange(Math.max(1, Math.min(500, Number(e.target.value) || 1)))}
+                onChange={(e) => {
+                  const next = Math.max(1, Math.min(500, Number(e.target.value) || 1));
+                  sbertBatch.onCountChange(next);
+                  sbertBatch.onSelect(next);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    const next = Math.max(1, Math.min(500, Number(e.currentTarget.value) || 1));
+                    sbertBatch.onCountChange(next);
+                    sbertBatch.onSelect(next);
+                  }
+                }}
               />
+            </div>
+
+            <div className="sbert-right">
               <button
                 type="button"
-                className="button secondary small sbert-select-btn"
-                disabled={busy}
-                onClick={() => sbertBatch.onSelect(sbertBatch.count)}
+                className="button secondary small"
+                disabled={busy || loading || !visibleJobs.length}
+                onClick={() => {
+                  setBulkApproved(false);
+                  onSelect((values) => ({
+                    ...values,
+                    ...Object.fromEntries(visibleJobs.map((job) => [job.id, job])),
+                  }));
+                }}
               >
-                Select top {sbertBatch.count}
+                {visibleJobs.length > 0 ? `Select visible (${visibleJobs.length})` : "Select visible"}
               </button>
+              {run.running ? (
+                <button type="button" className="text-button small" onClick={run.requestStop}>
+                  Stop after current
+                </button>
+              ) : (
+                selectedCount > 0 && (
+                  <button
+                    type="button"
+                    className="text-button small"
+                    disabled={busy}
+                    onClick={() => {
+                      onSelect({});
+                      run.clear();
+                      setBulkApproved(false);
+                      setSharedValues({});
+                    }}
+                  >
+                    Clear
+                  </button>
+                )
+              )}
             </div>
           </div>
         )}
 
         <div className="bulk-controls-row">
-          <div className="bulk-mode-select">
-            <Select
-              label="Bulk application mode"
-              value={bulkMode}
-              disabled={busy}
-              onChange={(value) => {
-                setBulkMode(value as "review" | "automatic");
-                setBulkApproved(false);
-              }}
-              options={[
-                { value: "review", label: "Fill & review (~1s/job)" },
-                { value: "automatic", label: "Automatic submission (~4s/job)" },
-              ]}
-            />
+          <div className="bulk-mode-wrap">
+            <span className="bulk-row-label">Mode</span>
+            <div className="bulk-mode-select">
+              <Select
+                label="Bulk application mode"
+                value={bulkMode}
+                disabled={busy}
+                onChange={(value) => {
+                  setBulkMode(value as "review" | "automatic");
+                  setBulkApproved(false);
+                }}
+                options={[
+                  { value: "review", label: "Fill & review (~1s/job)" },
+                  { value: "automatic", label: "Automatic submission (~4s/job)" },
+                ]}
+              />
+            </div>
           </div>
           <div className="bulk-actions">
-            <button
-              type="button"
-              className="button secondary small"
-              disabled={busy || loading || !visibleJobs.length}
-              onClick={() => {
-                setBulkApproved(false);
-                onSelect((values) => ({
-                  ...values,
-                  ...Object.fromEntries(visibleJobs.map((job) => [job.id, job])),
-                }));
-              }}
-            >
-              Select visible
-            </button>
+            {!sbertBatch && (
+              <button
+                type="button"
+                className="button secondary small"
+                disabled={busy || loading || !visibleJobs.length}
+                onClick={() => {
+                  setBulkApproved(false);
+                  onSelect((values) => ({
+                    ...values,
+                    ...Object.fromEntries(visibleJobs.map((job) => [job.id, job])),
+                  }));
+                }}
+              >
+                {visibleJobs.length > 0 ? `Select visible (${visibleJobs.length})` : "Select visible"}
+              </button>
+            )}
             {!run.running && pendingPreparedCount > 0 && unpreparedSelectedCount === 0 ? (
               <Link className="button primary small" href="/applications">
                 Req fields ({pendingPreparedCount})
@@ -597,7 +640,9 @@ export function BulkApplications({
                   disabled={busy || !selectedCount}
                   onClick={() => void prepareBulk(false, bulkMode === "automatic")}
                 >
-                  {bulkMode === "automatic" ? "Start automatic" : "Prepare selected"}
+                  {bulkMode === "automatic"
+                    ? (selectedCount > 0 ? `Start automatic (${selectedCount})` : "Start automatic")
+                    : (selectedCount > 0 ? `Prepare ${selectedCount} selected` : "Prepare selected")}
                 </button>
                 {!run.running && pendingPreparedCount > 0 && (
                   <Link className="button secondary small" href="/applications">
@@ -616,7 +661,7 @@ export function BulkApplications({
                 Retry failed
               </button>
             )}
-            {run.running ? (
+            {!sbertBatch && (run.running ? (
               <button type="button" className="text-button small" onClick={run.requestStop}>
                 Stop after current
               </button>
@@ -636,12 +681,12 @@ export function BulkApplications({
                   Clear
                 </button>
               )
-            )}
+            ))}
           </div>
         </div>
 
         {bulkMode === "automatic" && selectedCount > 100 && (
-          <p className="small muted" style={{ margin: "10px 0 0" }}>
+          <p className="bulk-tip small muted">
             Tip: Automatic approval lasts 15 minutes (~150+ jobs per batch). Batches of 20–100 finish well within one approval window.
           </p>
         )}
