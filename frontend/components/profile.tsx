@@ -6,24 +6,24 @@ import type { Application, ApplicationPage, Education, Experience, Profile, Proj
 import { useSession } from "./session";
 import { Loading, Notice, PageHeading, Workspace } from "./ui";
 import { Select } from "./select";
+import { TagInput } from "./ui/tag-input";
 import { WorkflowStepper } from "./workflow-guide";
 
 const blankExperience: Experience = { company: "", title: "", start_date: null, end_date: null, description: "" };
 const blankEducation: Education = { institution: "", degree: "", field: "", start_date: null, end_date: null };
 const blankProject: Project = { name: "", description: "", technologies: [] };
-const split = (value: string) => [...new Set(value.split(",").map(s => s.trim()).filter(Boolean))];
+const cleanList = (items: string[]) => [...new Set(items.map(s => s.trim()).filter(Boolean))];
 
 export function ProfileEditor({ onboarding = false }: { onboarding?: boolean }) {
   const { user } = useSession();
   const [profile, setProfile] = useState<Profile | null>(null);
-  const [skills, setSkills] = useState(""); const [roles, setRoles] = useState("");
+  const [skills, setSkills] = useState<string[]>([]); const [roles, setRoles] = useState<string[]>([]);
   const [busy, setBusy] = useState(false); const [error, setError] = useState(""); const [notice, setNotice] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [dragging, setDragging] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const [resume, setResume] = useState<ResumeMeta | null>(null);
   const [dirty, setDirty] = useState(false);
-  const [formKey, setFormKey] = useState(0);
   const [snapshots, setSnapshots] = useState<Application[]>([]);
   const [savedAnswers, setSavedAnswers] = useState<SavedAnswerItem[]>([]);
   const [answerFilter, setAnswerFilter] = useState("");
@@ -35,10 +35,9 @@ export function ProfileEditor({ onboarding = false }: { onboarding?: boolean }) 
     const first = p.first_name ?? (parts.length ? parts[0] : null);
     const last = p.last_name ?? (parts.length > 1 ? parts.slice(1).join(" ") : null);
     setProfile({ ...p, first_name: first, last_name: last });
-    setSkills(p.skills.map(s => s.name).join(", "));
-    setRoles((p.preferred_roles || []).join(", "));
+    setSkills(cleanList(p.skills.map(s => s.name)));
+    setRoles(cleanList(p.preferred_roles || []));
     setDirty(false);
-    setFormKey(k => k + 1);
   }
   useEffect(() => {
     if (!user) return;
@@ -101,7 +100,7 @@ export function ProfileEditor({ onboarding = false }: { onboarding?: boolean }) 
     const last_name = values.last_name?.trim() || null;
     const full_name = values.full_name?.trim() || [first_name, last_name].filter(Boolean).join(" ") || null;
     try {
-      populate(await api<Profile>("/profiles/me", { method: "PATCH", body: JSON.stringify({ ...values, first_name, last_name, full_name, expected_profile_version: version, projects: values.projects.map(project => ({ ...project, technologies: split(project.technologies.join(",")) })), skills: split(skills), preferred_roles: split(roles) }) }));
+      populate(await api<Profile>("/profiles/me", { method: "PATCH", body: JSON.stringify({ ...values, first_name, last_name, full_name, expected_profile_version: version, projects: values.projects.map(project => ({ ...project, technologies: cleanList(project.technologies) })), skills: cleanList(skills), preferred_roles: cleanList(roles) }) }));
       setNotice("Profile saved. Recommendations and application reviews will use this updated version.");
     } catch (error) { setError((error as Error).message); } finally { setBusy(false); }
   }
@@ -171,8 +170,28 @@ export function ProfileEditor({ onboarding = false }: { onboarding?: boolean }) 
     {!profile ? !error && <Loading /> : <form onSubmit={save}>
       <section className={`panel form-panel matte-surface${hasResume && !hasSavedDetails ? " is-current-step" : ""}`}><h2>The essentials</h2><p className="muted">Only include information you want to reuse in applications. Your account email is {user?.email}.</p><div className="form-grid">
         {([["first_name", "First name", "text"], ["last_name", "Last name", "text"], ["full_name", "Full name", "text"], ["contact_email", "Application email (does not change login)", "email"], ["phone", "Phone number", "tel"], ["location", "Current location", "text"], ["linkedin_url", "LinkedIn URL", "url"], ["github_url", "GitHub URL", "url"], ["portfolio_url", "Portfolio URL", "url"]] as const).map(([key, label, type]) => <label key={key}>{label}<input name={key} type={type} value={profile[key] || ""} onChange={e => update(key, e.target.value || null)} /></label>)}
-        <label className="span-two">Preferred roles<input name="preferred_roles" value={roles} placeholder="Backend engineer, Software developer" onChange={e => { markDirty(); setRoles(e.target.value); }} /><span className="small muted">Separate roles with commas.</span></label>
-        <label className="span-two">Skills<input name="skills" value={skills} placeholder="Python, FastAPI, PostgreSQL" onChange={e => { markDirty(); setSkills(e.target.value); }} /><span className="small muted">Separate skills with commas. These become matching evidence.</span></label>
+        <div className="field-group span-two">
+          <label htmlFor="profile-preferred-roles">Preferred roles</label>
+          <TagInput
+            id="profile-preferred-roles"
+            values={roles}
+            onChange={next => { markDirty(); setRoles(next); }}
+            placeholder="Backend engineer, Software developer"
+            ariaLabel="Preferred roles"
+          />
+          <span className="small muted">Press Enter or comma to add roles.</span>
+        </div>
+        <div className="field-group span-two">
+          <label htmlFor="profile-skills">Skills</label>
+          <TagInput
+            id="profile-skills"
+            values={skills}
+            onChange={next => { markDirty(); setSkills(next); }}
+            placeholder="Python, FastAPI, PostgreSQL"
+            ariaLabel="Skills"
+          />
+          <span className="small muted">Press Enter or comma to add skills. These become matching evidence.</span>
+        </div>
       </div></section>
       <section className="panel form-panel matte-surface"><h2>Experience</h2><p className="muted">Keep titles, dates, and descriptions accurate. Leave the end date blank for a current role.</p>
         {profile.experiences.map((item, i) => <div className="entity" key={i}><div className="form-grid">{([["company", "Company"], ["title", "Title"], ["start_date", "Start date"], ["end_date", "End date"], ["description", "Description"]] as const).map(([key, label]) => <label className={key === "description" ? "span-two" : ""} key={key}>{label}{key === "description" ? <textarea name={`exp-${i}-${key}`} value={item[key] || ""} onChange={e => update("experiences", profile.experiences.map((x, j) => j === i ? { ...x, [key]: e.target.value || null } : x))} /> :
@@ -180,7 +199,7 @@ export function ProfileEditor({ onboarding = false }: { onboarding?: boolean }) 
         <button className="button secondary small" type="button" onClick={() => update("experiences", [...profile.experiences, { ...blankExperience }])}>+ Add experience</button></section>
       <section className="panel form-panel matte-surface"><h2>Education</h2>{profile.educations.map((item, i) => <div className="entity" key={i}><div className="form-grid">{([["institution", "Institution"], ["degree", "Degree"], ["field", "Field"], ["start_date", "Start date"], ["end_date", "End date"]] as const).map(([key, label]) => <label key={key}>{label}<input name={`edu-${i}-${key}`} type={key.includes("date") ? "date" : "text"} value={item[key] || ""} onChange={e => update("educations", profile.educations.map((x, j) => j === i ? { ...x, [key]: e.target.value || null } : x))} /></label>)}</div><button className="text-button" type="button" onClick={() => update("educations", profile.educations.filter((_, j) => i !== j))}>Remove education</button></div>)}
         <button className="button secondary small" type="button" onClick={() => update("educations", [...profile.educations, { ...blankEducation }])}>+ Add education</button></section>
-      <section className="panel form-panel matte-surface"><h2>Projects</h2>{profile.projects.map((item, i) => <div className="entity" key={i}><div className="form-grid"><label>Project name<input name={`proj-${i}-name`} value={item.name || ""} onChange={e => update("projects", profile.projects.map((x, j) => j === i ? { ...x, name: e.target.value || null } : x))} /></label><label>Technologies<input name={`proj-${i}-tech`} key={`tech-${formKey}-${i}`} defaultValue={item.technologies.join(", ")} onChange={e => update("projects", profile.projects.map((x, j) => j === i ? { ...x, technologies: e.target.value.split(",") } : x))} /></label><label className="span-two">Description<textarea name={`proj-${i}-desc`} value={item.description || ""} onChange={e => update("projects", profile.projects.map((x, j) => j === i ? { ...x, description: e.target.value || null } : x))} /></label></div><button className="text-button" type="button" onClick={() => { setFormKey(k => k + 1); update("projects", profile.projects.filter((_, j) => i !== j)); }}>Remove project</button></div>)}
+      <section className="panel form-panel matte-surface"><h2>Projects</h2>{profile.projects.map((item, i) => <div className="entity" key={i}><div className="form-grid"><label>Project name<input name={`proj-${i}-name`} value={item.name || ""} onChange={e => update("projects", profile.projects.map((x, j) => j === i ? { ...x, name: e.target.value || null } : x))} /></label><div className="field-group"><label htmlFor={`proj-${i}-tech`}>Technologies</label><TagInput id={`proj-${i}-tech`} values={item.technologies} onChange={next => update("projects", profile.projects.map((x, j) => j === i ? { ...x, technologies: next } : x))} placeholder="Python, React, PostgreSQL" ariaLabel={`Technologies for project ${i + 1}`} /></div><label className="span-two">Description<textarea name={`proj-${i}-desc`} value={item.description || ""} onChange={e => update("projects", profile.projects.map((x, j) => j === i ? { ...x, description: e.target.value || null } : x))} /></label></div><button className="text-button" type="button" onClick={() => update("projects", profile.projects.filter((_, j) => i !== j))}>Remove project</button></div>)}
         <button className="button secondary small" type="button" onClick={() => update("projects", [...profile.projects, { ...blankProject }])}>+ Add project</button></section>
       <section className="panel form-panel matte-surface"><h2>Summary and credentials</h2><div className="form-grid">
         <label className="span-two">Professional summary<textarea name="summary" maxLength={10000} value={profile.summary || ""} onChange={e => update("summary", e.target.value || null)} /></label>

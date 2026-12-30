@@ -8,6 +8,7 @@ import { Empty, Notice, Status } from "./ui";
 import { Select } from "./select";
 import { QuickAnswerInput } from "./quick-answer-input";
 import { useBulkRun } from "./bulk-run";
+import { ToolCallCard, type ToolCallState } from "./ui/tool-call-card";
 
 export function BulkApplications({
   selected,
@@ -138,52 +139,46 @@ export function BulkApplications({
               : result.error
                 ? result.error
                 : (live?.message || (app ? `Status: ${app.status.replaceAll("_", " ")}` : "Done"));
+          const state: ToolCallState = result.active
+            ? "running"
+            : result.queued
+              ? "queued"
+              : result.error || !app || ["automation_failed", "verification_failed"].includes(app.status)
+                ? "error"
+                : "done";
+          const stageLabel = result.active
+            ? (live?.stage ? live.stage.replaceAll("_", " ") : "running")
+            : result.queued
+              ? "queued"
+              : !app
+                ? "failed"
+                : undefined;
+          const hrefAriaLabel = app
+            ? `Open ${result.job.title} (${
+                result.active
+                  ? (live?.stage ? live.stage.replaceAll("_", " ") : "running")
+                  : result.queued
+                    ? "queued"
+                    : app.status.replaceAll("_", " ")
+              })`
+            : undefined;
           return (
-            <li key={result.job.id} className={`bulk-result-row bulk-agent-row${result.active ? " is-active-job" : ""}`}>
-              <div className="bulk-result-top">
-                <div className="bulk-result-info">
-                  <span className="bulk-result-title">{result.job.title}</span>
-                  <span className="bulk-result-sub">
-                    {result.job.company}
-                    {result.job.location ? ` · ${result.job.location}` : ""}
-                  </span>
-                </div>
-                <div className="bulk-result-actions">
-                  {result.active ? (
-                    app ? (
-                      <Link className="status-link" href={`/applications/${app.id}`} aria-label={`Open ${result.job.title} (${live?.stage ? live.stage.replaceAll("_", " ") : "running"})`}>
-                        <span className="agent-step-pill is-running">
-                          <span className="spinner" aria-hidden="true" />
-                          {live?.stage ? live.stage.replaceAll("_", " ") : "running"}
-                        </span>
-                      </Link>
-                    ) : (
-                      <span className="agent-step-pill is-running">
-                        <span className="spinner" aria-hidden="true" />
-                        {live?.stage ? live.stage.replaceAll("_", " ") : "running"}
-                      </span>
-                    )
-                  ) : result.queued ? (
-                    app ? (
-                      <Link className="status-link" href={`/applications/${app.id}`} aria-label={`Open ${result.job.title} (queued)`}>
-                        <span className="agent-step-pill">queued</span>
-                      </Link>
-                    ) : (
-                      <span className="agent-step-pill">queued</span>
-                    )
-                  ) : app ? (
-                    <Link className="status-link" href={`/applications/${app.id}`} aria-label={`Open ${result.job.title} (${app.status.replaceAll("_", " ")})`}>
-                      <Status value={app.status} />
-                    </Link>
-                  ) : (
-                    <span className="agent-step-pill is-error">failed</span>
-                  )}
-                </div>
-              </div>
-              <p className={`bulk-result-note${result.error ? " is-error-text" : ""}`}>
-                {stepLabel}
-              </p>
-            </li>
+            <ToolCallCard
+              key={result.job.id}
+              as="li"
+              className={result.active ? "is-active-job" : undefined}
+              state={state}
+              title={result.job.title}
+              subtitle={`${result.job.company}${result.job.location ? ` · ${result.job.location}` : ""}`}
+              stage={stageLabel}
+              statusBadge={!result.active && !result.queued && app ? <Status value={app.status} /> : undefined}
+              href={app ? `/applications/${app.id}` : undefined}
+              hrefAriaLabel={hrefAriaLabel}
+              detail={stepLabel}
+              startedAt={result.startedAt}
+              finishedAt={result.finishedAt}
+              defaultExpanded={Boolean(result.error)}
+            />
           );
         })}
       </ol>

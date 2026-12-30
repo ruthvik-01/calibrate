@@ -9,6 +9,7 @@ import { CompanyFilter } from "./company-filter";
 import { LocationFilter } from "./location-filter";
 import { Select } from "./select";
 import { Badge, Empty, JobCard, Loading, Notice, PageHeading, Pagination, SegmentedTabs, Workspace } from "./ui";
+import { JobGridSkeleton } from "./ui/skeleton";
 import { GlassButton } from "./liquid-glass";
 import { GlassSearch, type GlassSearchLayer } from "./liquid-glass/glass-search";
 import { useMobileGlass } from "@/lib/use-mobile-glass";
@@ -29,6 +30,9 @@ export function Jobs({ initialTab = "all" }: { initialTab?: "all" | "matches" })
   const [method, setMethod] = useState<Method>("sbert");
   const [platform, setPlatform] = useState("");
   const [showFilters, setShowFilters] = useState(false);
+  const [searchKey, setSearchKey] = useState(0);
+  const [companyKey, setCompanyKey] = useState(0);
+  const [locationKey, setLocationKey] = useState(0);
   const [jobs, setJobs] = useState<JobPage | null>(null);
   const [matches, setMatches] = useState<MatchPage | null>(null);
   const [loading, setLoading] = useState(true);
@@ -38,6 +42,44 @@ export function Jobs({ initialTab = "all" }: { initialTab?: "all" | "matches" })
   const [notice, setNotice] = useState("");
   const [selected, setSelected] = useState<Record<string, Job>>({});
   const [sbertCount, setSbertCount] = useState(10);
+  const activeFilters = useMemo(() => {
+    const params = new URLSearchParams(query);
+    const items: { key: "q" | "company" | "location" | "ats"; label: string; value: string }[] = [];
+    const q = params.get("q")?.trim();
+    const company = params.get("company")?.trim();
+    const location = params.get("location")?.trim();
+    const ats = params.get("ats")?.trim();
+    if (q) items.push({ key: "q", label: "Search", value: q });
+    if (company) items.push({ key: "company", label: "Company", value: company });
+    if (location) items.push({ key: "location", label: "Location", value: location });
+    if (ats) items.push({ key: "ats", label: "Platform", value: ats === "ashby" ? "Ashby" : ats });
+    return items;
+  }, [query]);
+  function removeFilter(key: "q" | "company" | "location" | "ats") {
+    const params = new URLSearchParams(query);
+    params.delete(key);
+    setQuery(params.toString());
+    setOffset(0);
+    if (key === "q") {
+      setSearchText("");
+      setSearchKey((k) => k + 1);
+    } else if (key === "company") {
+      setCompanyKey((k) => k + 1);
+    } else if (key === "location") {
+      setLocationKey((k) => k + 1);
+    } else if (key === "ats") {
+      setPlatform("");
+    }
+  }
+  function clearAllFilters() {
+    setQuery("");
+    setOffset(0);
+    setSearchText("");
+    setPlatform("");
+    setSearchKey((k) => k + 1);
+    setCompanyKey((k) => k + 1);
+    setLocationKey((k) => k + 1);
+  }
   function removeUnavailableJob(id: string) {
     setSelected(items=>{ const next={...items}; delete next[id]; return next; });
     setJobs(page=>page ? {...page,jobs:page.jobs.filter(item=>item.id!==id),total:Math.max(0,page.total-1)} : page);
@@ -77,8 +119,17 @@ export function Jobs({ initialTab = "all" }: { initialTab?: "all" | "matches" })
     return () => { active = false; };
   }, [user, tab, method, version, run.submissionVersion]);
   function search(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault(); const data = new FormData(event.currentTarget); const params = new URLSearchParams();
-    data.forEach((value, key) => { if (String(value).trim()) params.set(key, String(value).trim()); });
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    const params = showFilters ? new URLSearchParams() : new URLSearchParams(query);
+    if (!showFilters) {
+      params.delete("q");
+    }
+    data.forEach((value, key) => {
+      const trimmed = String(value).trim();
+      if (trimmed) params.set(key, trimmed);
+      else if (showFilters) params.delete(key);
+    });
     setQuery(params.toString()); setOffset(0);
   }
   async function generate() {
@@ -191,39 +242,63 @@ export function Jobs({ initialTab = "all" }: { initialTab?: "all" | "matches" })
       ]}
     />
     {tab === "all" ? (
-      <form className="filters minimal-search-card" onSubmit={search}>
-        <div className="minimal-search-row">
-          <div className="search-filter" style={{ flex: 1, minWidth: 0 }}>
-            <input type="hidden" name="q" value={searchText} />
-            <GlassSearch
-              label="Search jobs"
-              placeholder="Search roles, skills, or companies…"
-              className="!w-full"
-              tempo={tempo}
-              layers={searchLayers}
-              onQueryChange={setSearchText}
-              onAction={(item, layer) => {
-                if (layer.value === "roles") router.push(`/jobs/${item.value}`);
-                else if (layer.value === "companies") {
-                  setQuery(`company=${encodeURIComponent(item.value)}`);
-                  setOffset(0);
-                }
-              }}
-            />
+      <>
+        <form className="filters minimal-search-card" onSubmit={search}>
+          <div className="minimal-search-row">
+            <div className="search-filter" style={{ flex: 1, minWidth: 0 }}>
+              <input type="hidden" name="q" value={searchText} />
+              <GlassSearch
+                key={searchKey}
+                label="Search jobs"
+                placeholder="Search roles, skills, or companies…"
+                className="!w-full"
+                tempo={tempo}
+                layers={searchLayers}
+                onQueryChange={setSearchText}
+                onAction={(item, layer) => {
+                  if (layer.value === "roles") router.push(`/jobs/${item.value}`);
+                  else if (layer.value === "companies") {
+                    setQuery(`company=${encodeURIComponent(item.value)}`);
+                    setOffset(0);
+                  }
+                }}
+              />
+            </div>
+            <GlassButton type="button" material="clear" size="sm" pull={pull} tempo={tempo} className={`calibrate-glass-secondary${showFilters ? " is-active" : ""}`} aria-expanded={showFilters} onClick={() => setShowFilters(v => !v)}>
+              Filters{showFilters ? " ▴" : " ▾"}
+            </GlassButton>
+            <GlassButton material="tinted" size="sm" pull={pull} tempo={tempo} className="calibrate-glass-primary" type="submit">Search</GlassButton>
           </div>
-          <GlassButton type="button" material="clear" size="sm" pull={pull} tempo={tempo} className={`calibrate-glass-secondary${showFilters ? " is-active" : ""}`} aria-expanded={showFilters} onClick={() => setShowFilters(v => !v)}>
-            Filters{showFilters ? " ▴" : " ▾"}
-          </GlassButton>
-          <GlassButton material="tinted" size="sm" pull={pull} tempo={tempo} className="calibrate-glass-primary" type="submit">Search</GlassButton>
-        </div>
-        {showFilters && (
-          <div className="filters-expanded-row">
-            <CompanyFilter />
-            <LocationFilter />
-            <label>Platform<Select label="Platform" name="ats" value={platform} onChange={setPlatform} options={[{ value: "", label: "All platforms" }, { value: "ashby", label: "Ashby" }]} /></label>
+          {showFilters && (
+            <div className="filters-expanded-row">
+              <CompanyFilter key={companyKey} />
+              <LocationFilter key={locationKey} />
+              <label>Platform<Select label="Platform" name="ats" value={platform} onChange={setPlatform} options={[{ value: "", label: "All platforms" }, { value: "ashby", label: "Ashby" }]} /></label>
+            </div>
+          )}
+        </form>
+        {activeFilters.length > 0 && (
+          <div className="active-filter-chips" role="region" aria-label="Active filters">
+            {activeFilters.map((item) => (
+              <span key={item.key} className="filter-chip">
+                <span className="filter-chip-label">{item.label}:</span>
+                <span className="filter-chip-value">{item.value}</span>
+                <button
+                  type="button"
+                  className="filter-chip-remove"
+                  aria-label={`Remove ${item.label} filter`}
+                  onClick={() => removeFilter(item.key)}
+                >
+                  ×
+                </button>
+              </span>
+            ))}
+            <button type="button" className="text-button small filter-chips-clear" onClick={clearAllFilters}>
+              Clear all
+            </button>
           </div>
         )}
-      </form>
+      </>
     ) :
       (
         <div className="filters minimal-search-card match-method-card">
@@ -251,7 +326,7 @@ export function Jobs({ initialTab = "all" }: { initialTab?: "all" | "matches" })
       onBusyChange={setBusy}
       sbertBatch={{ count: sbertCount, onCountChange: setSbertCount, onSelect: selectTopSbert }}
     />
-    {loading ? <Loading /> : tab === "all" ? jobs && (jobs.jobs.length ? <><div className="job-grid">{jobs.jobs.map(job => <JobCard key={job.id} job={job} selection={jobSelection(job)} />)}</div><Pagination offset={offset} total={jobs.total} onChange={setOffset} /></> :
+    {loading ? <JobGridSkeleton /> : tab === "all" ? jobs && (jobs.jobs.length ? <><div className="job-grid">{jobs.jobs.map(job => <JobCard key={job.id} job={job} selection={jobSelection(job)} />)}</div><Pagination offset={offset} total={jobs.total} onChange={setOffset} /></> :
       <Empty title="No jobs found">No jobs match these filters, or your job inventory has not been imported yet. Try a broader search or refresh the configured dataset.</Empty>) :
       matches && (matches.matches.length ? <><p className="small muted" style={{ marginBottom: 20 }}>Scores describe relevance, not hiring probability. Open an opportunity to see the evidence.</p><div className="job-grid">{matches.matches.map(match => <JobCard key={match.id} job={match.job} match={match} selection={jobSelection(match.job)} />)}</div><Pagination offset={offset} total={matches.total} onChange={setOffset} /></> :
         <Empty title={matches.stale ? "Recommendations need updating" : "No SBERT recommendations yet"}

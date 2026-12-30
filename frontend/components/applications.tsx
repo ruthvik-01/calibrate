@@ -9,6 +9,9 @@ import { CompanyLogo, Empty, Loading, Notice, PageHeading, Pagination, Segmented
 import { Select } from "./select";
 import { QuickAnswerInput } from "./quick-answer-input";
 import { WorkflowStepper, type WorkflowStep } from "./workflow-guide";
+import { ApplicationListSkeleton } from "./ui/skeleton";
+import { ToolCallCard } from "./ui/tool-call-card";
+import { RecommendationCard } from "./ui/recommendation-card";
 
 import { BulkApplications } from "./bulk-applications";
 import { useBulkRun } from "./bulk-run";
@@ -84,7 +87,7 @@ export function Applications({ initialOutcome = "" }: { initialOutcome?: string 
     {view === "req_fields" ? (
       <>
         {error && <Notice kind="error">{error}</Notice>}
-        {loading && !data ? <Loading /> : (
+        {loading && !data ? <ApplicationListSkeleton /> : (
           <BulkApplications
             variant="focused"
             selected={selected}
@@ -111,7 +114,7 @@ export function Applications({ initialOutcome = "" }: { initialOutcome?: string 
           </div>
         </div>
         {error && <Notice kind="error">{error}</Notice>}
-        {loading && !data ? <Loading /> : data && (data.applications.length ? (
+        {loading && !data ? <ApplicationListSkeleton /> : data && (data.applications.length ? (
           <>
             {data.applications.some(a => a.status === "ready_for_review") && (
               <BulkApplications
@@ -192,7 +195,7 @@ export function Applications({ initialOutcome = "" }: { initialOutcome?: string 
         )}
       </div>
     </div>
-    {error && <Notice kind="error">{error}</Notice>}{loading ? <Loading /> : data && (data.applications.length ? <>
+    {error && <Notice kind="error">{error}</Notice>}{loading ? <ApplicationListSkeleton /> : data && (data.applications.length ? <>
       <section className="panel matte-surface app-list" aria-label="Submitted applications">
         <ol className="app-list-rows">
           {data.applications.map(app => {
@@ -249,6 +252,7 @@ export function ApplicationDetail({ applicationId, reviewMode = false }: { appli
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [aiConfirmed, setAiConfirmed] = useState<Record<string, boolean>>({});
   const [agentStep, setAgentStep] = useState<{ stage: string; message: string } | null>(null);
+  const [agentStartedAt, setAgentStartedAt] = useState<number | null>(null);
   const approvalKey = useRef<Record<string, string> | null>(null);
   const prefix = `/applications/${applicationId}`;
   function populate(value: Application) { setApp(value); setFields(value.fields); setNotes(value.notes || ""); setOutcome(value.outcome || ""); setDirty(false); setApproved(false); setShowFilled(false); setAiConfirmed({}); setReuse({}); setNotSubmitted(false); approvalKey.current = null; }
@@ -278,6 +282,7 @@ export function ApplicationDetail({ applicationId, reviewMode = false }: { appli
   async function act(path: string, payload?: object, method = "POST", headers?: Record<string, string>) {
     setBusy(true); setError(""); setNotice(""); setAgentStep(null);
     const shouldPoll = ["/start", "/review", "/approve-submit"].includes(path);
+    setAgentStartedAt(shouldPoll ? Date.now() : null);
     let active = shouldPoll;
     const poll = async () => {
       if (!active) return;
@@ -293,7 +298,7 @@ export function ApplicationDetail({ applicationId, reviewMode = false }: { appli
         ? await saveApplicationAnswers(app, (payload as { answers: ApplicationAnswerInput[] }).answers, headers)
         : await api<Application>(prefix + path, { method, headers, body: payload ? JSON.stringify(payload) : undefined }); populate(result); if (path === "/handoff") { const message = String(result.events.at(-1)?.event_data.message || "Browser handoff updated."); if (result.status === "automation_failed") setError(message); else setNotice(message); } else setNotice("Application updated.");
     }
-    catch (error) { setError((error as Error).message); } finally { active = false; if (timer !== null) window.clearInterval(timer); setAgentStep(null); setBusy(false); }
+    catch (error) { setError((error as Error).message); } finally { active = false; if (timer !== null) window.clearInterval(timer); setAgentStep(null); setAgentStartedAt(null); setBusy(false); }
   }
   function change(id: string, value: Field["value"]) {
     setFields(items => {
@@ -331,7 +336,7 @@ export function ApplicationDetail({ applicationId, reviewMode = false }: { appli
   return <Workspace><Link className="inline-link" href="/applications">← All applications</Link>{error && <Notice kind="error">{error}</Notice>}{notice && <Notice kind="success">{notice}</Notice>}{!app ? !error && <Loading /> : <>
     <div style={{ marginTop: 28 }}><PageHeading eyebrow={app.job.company} title={reviewMode ? "Review application" : app.job.title} action={<Status value={app.status} />}>Check your answers before preparing the final review.</PageHeading></div>
     <WorkflowStepper compact steps={appSteps} ariaLabel="Application steps" />
-    <div className="two-column"><div><section className={`panel detail-panel matte-surface${!formPrepared ? " is-current-step" : ""}`}><h2>Application preparation</h2><p className="small muted" role="status">{!capability ? "Checking browser availability…" : capability.available ? (app.resume_id ? "Ready to prepare fields with your stored resume. Review and approval happen before submission." : <>Ready to inspect form. <Link className="inline-link" href="/profile">Upload a PDF resume</Link> first to reuse it.</>) : capability.reason}</p>{busy && agentStep && <p className="small" role="status" aria-live="polite" style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 12 }}><span className="spinner" aria-hidden="true" /><span>{agentStep.message}</span></p>}<div className="actions" style={{ marginTop: 16 }}><a className="button secondary" href={safeExternalUrl(app.application_url)} target="_blank" rel="noopener noreferrer">Open employer application ↗</a><button type="button" className="button primary" disabled={locked || !capability?.available} onClick={prepare}>{busy ? "Working…" : "Apply with Agent"}</button><button className="text-button" disabled={busy} onClick={() => act("/recover")}>Check status</button></div>
+    <div className="two-column"><div><section className={`panel detail-panel matte-surface${!formPrepared ? " is-current-step" : ""}`}><h2>Application preparation</h2><p className="small muted" role="status">{!capability ? "Checking browser availability…" : capability.available ? (app.resume_id ? "Ready to prepare fields with your stored resume. Review and approval happen before submission." : <>Ready to inspect form. <Link className="inline-link" href="/profile">Upload a PDF resume</Link> first to reuse it.</>) : capability.reason}</p>{busy && agentStep && <div style={{ marginTop: 12 }} role="status" aria-live="polite"><ToolCallCard state="running" title={agentStep.stage ? agentStep.stage.replaceAll("_", " ") : "Browser agent"} subtitle={app.job.company} stage="running" detail={agentStep.message} startedAt={agentStartedAt ?? undefined} defaultExpanded /></div>}<div className="actions" style={{ marginTop: 16 }}><a className="button secondary" href={safeExternalUrl(app.application_url)} target="_blank" rel="noopener noreferrer">Open employer application ↗</a><button type="button" className="button primary" disabled={locked || !capability?.available} onClick={prepare}>{busy ? "Working…" : "Apply with Agent"}</button><button className="text-button" disabled={busy} onClick={() => act("/recover")}>Check status</button></div>
       {app.fields.length > 0 && <><h3>Required-field readiness · {Math.round(app.readiness_score * 100)}%</h3><div className="progress-track"><span style={{ width: `${app.readiness_score * 100}%` }} /></div><p className="small muted">This measures confirmed required fields, not hiring likelihood or live submission success.</p></>}
       {(() => {
         const latestFailure = [...app.events].reverse().find(e => (e.event_type === "verification_failed" || e.event_type === "automation_failed") && typeof e.event_data.message === "string")?.event_data.message as string | undefined;
@@ -358,7 +363,24 @@ export function ApplicationDetail({ applicationId, reviewMode = false }: { appli
             {field.input_type !== "file" && field.value_source !== "ai_profile" && <label className="check-label small"><input name={`reuse-${field.id}`} type="checkbox" disabled={locked} checked={reuse[field.id] ?? !["profile", "application_only"].includes(field.value_source)} onChange={e => { setReuse(values => ({ ...values, [field.id]: e.target.checked })); setDirty(true); setApproved(false); }} />Save for future applications and update matching profile contact details.</label>}
             {field.help_text && <p className="small muted" id={`field-help-${field.id}`}>{field.help_text}</p>}
             <p className="small muted">{field.value_source === "profile" ? "From your stored profile" : field.value_source === "ai_profile" ? "AI suggestion from your profile. Editing clears confirmation; explicitly confirm before use." : field.value_source === "draft" ? "Factual starter from your profile — review and confirm before using." : field.user_confirmed ? "Confirmed answer" : "Needs your confirmation"}</p>
-            {field.value_source === "ai_profile" && <p className="small muted">{field.ai_uncertain ? "Uncertain mapping — check this value carefully. " : ""}{field.ai_confidence != null ? <>Decision confidence {(field.ai_confidence * 100).toFixed(0)}%{field.ai_winner_probability != null && <>; winner probability {(field.ai_winner_probability * 100).toFixed(0)}%</>}. These are not measured accuracy.</> : "Confidence/probability scores are unavailable; verify this mapping before confirming."}</p>}
+            {field.value_source === "ai_profile" && (
+              <RecommendationCard
+                value={field.value}
+                confidence={field.ai_confidence}
+                winnerProbability={field.ai_winner_probability}
+                uncertain={field.ai_uncertain}
+                confirmed={field.user_confirmed}
+                disabled={locked}
+                onConfirm={() => {
+                  setFields(items => items.map(f => f.id === field.id ? { ...f, user_confirmed: true } : f));
+                  setAiConfirmed(values => ({ ...values, [field.id]: true }));
+                  setDirty(true);
+                  setApproved(false);
+                }}
+                onClear={() => change(field.id, field.input_type === "multiselect" ? [] : field.input_type === "checkbox" ? false : null)}
+                onUndo={(previous) => change(field.id, previous)}
+              />
+            )}
             {["ai_profile", "draft"].includes(field.value_source) && <label className="check-label"><input name={`confirm-${field.id}`} type="checkbox" checked={field.user_confirmed} disabled={locked} onChange={e => { setFields(items => items.map(f => f.id === field.id ? { ...f, user_confirmed: e.target.checked } : f)); setAiConfirmed(values => ({ ...values, [field.id]: field.value_source === "ai_profile" && e.target.checked })); setDirty(true); setApproved(false); }} />{field.value_source === "ai_profile" ? "I explicitly confirm this AI suggestion is accurate." : "I confirm this answer is accurate."}</label>}</div>)}
           {visibleFields.some(f => f.input_type !== "file") && <button type="submit" className="button secondary" disabled={locked || !dirty}>Save answers</button>}
         </form><div className="review-box"><h3>{app.manual_submission_required ? "Review before browser filling" : "Review prepared answers"}</h3><p className="small muted">{app.manual_submission_required ? "Check and confirm your answers here. The agent rechecks the employer form without sending your answers. After your approval, it opens a visible browser and fills supported fields. You finish custom controls and submit yourself." : "Check the prepared answers. Calibrate rechecks the employer form; nothing is submitted until your final approval."}</p><button type="button" className="button primary" style={{ marginTop: 16 }} disabled={locked || dirty} onClick={() => act("/review")}>Prepare final review</button>{dirty && <p className="small muted">Save your changes first.</p>}</div>

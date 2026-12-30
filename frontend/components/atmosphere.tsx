@@ -104,20 +104,22 @@ export function Atmosphere() {
     const suppressed = ["(prefers-contrast: more)", "(prefers-reduced-transparency: reduce)", "(forced-colors: active)"].map(query => window.matchMedia(query));
     let frame = 0, time = 0, last = performance.now(), stopped = false, scrolledPast = false;
     const syncScroll = () => {
+      if (wrapperRef.current) wrapperRef.current.style.opacity = "";
       if (path !== "/") {
         scrolledPast = false;
-        if (wrapperRef.current) wrapperRef.current.style.opacity = "";
         return;
       }
       const h = Math.max(1, window.innerHeight);
-      const fade = Math.max(0, Math.min(1, 1 - window.scrollY / (h * 0.6)));
-      if (wrapperRef.current) wrapperRef.current.style.opacity = String(fade);
-      const nextPast = window.scrollY >= h * 0.65;
+      const nextPast = window.scrollY >= h;
       const wasPast = scrolledPast;
       scrolledPast = nextPast;
-      if (wasPast && !nextPast && !frame && !stopped && !media.matches && !document.hidden) {
+      if (wasPast && !nextPast && !frame && !stopped && !document.hidden) {
         last = performance.now();
-        frame = requestAnimationFrame(draw);
+        if (media.matches) {
+          draw();
+        } else {
+          frame = requestAnimationFrame(draw);
+        }
       }
     };
     const geometry = () => {
@@ -130,7 +132,10 @@ export function Atmosphere() {
       gl.uniform2f(uniform("uView"), width, height); gl.uniform1f(uniform("uScale"), scale);
       const copy = document.querySelector(".landing-hero > div, .auth-layout");
       const r = copy?.getBoundingClientRect();
-      gl.uniform2f(uniform("uCenter"), r ? r.x + r.width / 2 : width / 2, r ? height - r.y - r.height / 2 : height * .55);
+      const docTop = r ? r.top + window.scrollY : 0;
+      const centerX = r ? r.left + r.width / 2 : width / 2;
+      const centerY = r ? height - docTop - r.height / 2 : height * 0.55;
+      gl.uniform2f(uniform("uCenter"), centerX, centerY);
       const isMobile = width < 768;
       const holeX = isMobile
         ? Math.min(width * 0.34, Math.max(96, r ? r.width / 2 + 16 : width * 0.28))

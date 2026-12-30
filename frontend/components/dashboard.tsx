@@ -6,7 +6,8 @@ import { api } from "@/lib/api";
 import type { MatchPage, Profile, ResumeMeta, Summary } from "@/lib/types";
 import { useSession } from "./session";
 import { useBulkRun } from "./bulk-run";
-import { Empty, JobCard, Loading, Notice, Workspace } from "./ui";
+import { Empty, JobCard, Notice, Workspace } from "./ui";
+import { DashboardSkeleton, JobGridSkeleton } from "./ui/skeleton";
 import { FocusJourneyCard, type WorkflowStep } from "./workflow-guide";
 
 const SBERT_MIN_SCORE = 0.4;
@@ -96,7 +97,7 @@ export function Dashboard() {
     inProgress > 0 || needsAttention > 0 ? "Review applications" : "Browse jobs",
   ][firstPendingIdx] ?? "View applications";
 
-  return <Workspace>{error && <Notice kind="error">{error}</Notice>}{!data && !error ? <Loading /> : data && s && <>
+  return <Workspace>{error && <Notice kind="error">{error}</Notice>}{!data && !error ? <DashboardSkeleton /> : data && s && <>
     <section className="dashboard-hero minimal-hero">
       <div>
         <h1>{greetingName}, {inProgress > 0 ? `${inProgress} applications in progress` : total > 0 ? `${total} applications tracked` : "ready to find your next role"}</h1>
@@ -133,7 +134,7 @@ export function Dashboard() {
     </details>
 
     <div className="section-title"><h2>Recommended for you</h2><Link className="inline-link" href="/jobs">Explore opportunities ↗</Link></div>
-    {matchError ? <Notice kind="error">{matchError} <Link className="inline-link" href="/jobs">Open recommendations</Link></Notice> : !matches ? <p role="status" className="small muted">Loading recommendations…</p> : matches.matches.length ? <div className="job-grid">{matches.matches.map(match => <JobCard key={match.id} job={match.job} match={match} />)}</div> :
+    {matchError ? <Notice kind="error">{matchError} <Link className="inline-link" href="/jobs">Open recommendations</Link></Notice> : !matches ? <JobGridSkeleton count={3} /> : matches.matches.length ? <div className="job-grid">{matches.matches.map(match => <JobCard key={match.id} job={match.job} match={match} />)}</div> :
       <Empty title={matches.stale ? "Recommendations need updating" : "No recommendations yet"} action={<Link className="button secondary" href="/jobs">Find recommendations</Link>}>{matches.stale ? "Refresh your matches to use your latest profile and the current job inventory." : "Add your skills and experience, then generate recommendations from the jobs in your inventory."}</Empty>}
   </>}</Workspace>;
 }
