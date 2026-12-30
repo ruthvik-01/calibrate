@@ -20,6 +20,13 @@ _HORIZONTAL_WHITESPACE = re.compile(r"[ \t   ]+")
 _EXCESS_BLANK_LINES = re.compile(r"\n{3,}")
 _ZERO_WIDTH_AND_SOFT = re.compile(r"[\u200b\u200c\u200d\ufeff\u00ad]")
 _PUA_ICON = re.compile(r"[\uf000-\uf8ff]+")
+_CID_ICON = re.compile(r"\(cid:\d+\)")
+_SPACED_CAPS_LINE = re.compile(r"^(?:[A-Z]\s+){3,}[A-Z]$")
+_IGNORED_LINK_HOSTS = frozenset({
+    "schema.org", "www.schema.org", "w3.org", "www.w3.org",
+    "adobe.com", "www.adobe.com", "fonts.google.com",
+    "canva.com", "www.canva.com", "overleaf.com", "www.overleaf.com",
+})
 _LIGATURES = str.maketrans({
     "\ufb00": "ff",
     "\ufb01": "fi",
@@ -39,11 +46,19 @@ def normalize_text(text: str) -> str:
     """
     text = text.translate(_LIGATURES)
     text = _ZERO_WIDTH_AND_SOFT.sub("", text)
+    text = _CID_ICON.sub(" ", text)
     text = _PUA_ICON.sub(" ", text)
     text = text.replace("\r\n", "\n").replace("\r", "\n")
     text = _HORIZONTAL_WHITESPACE.sub(" ", text)
-    lines = (line.strip() for line in text.split("\n"))
-    return _EXCESS_BLANK_LINES.sub("\n\n", "\n".join(lines)).strip()
+    normalized_lines = []
+    for raw_line in text.split("\n"):
+        line = raw_line.strip()
+        if _SPACED_CAPS_LINE.match(line):
+            collapsed = "".join(line.split())
+            if _section_for(collapsed):
+                line = collapsed
+        normalized_lines.append(line)
+    return _EXCESS_BLANK_LINES.sub("\n\n", "\n".join(normalized_lines)).strip()
 
 
 def extract_text(data: bytes, mime_type: str) -> str:
@@ -120,7 +135,7 @@ def extract_text(data: bytes, mime_type: str) -> str:
                         if _section_for(line["text"].strip())), default=positioned.height * 0.25) if index == 0 else 0
                 except Exception:
                     section_top = positioned.height * 0.25 if index == 0 else 0
-                for reference in page.get("/Annots", []) if index == 0 and not page.get("/Rotate", 0) else []:
+                for reference in page.get("/Annots", []) or []:
                     annotation = reference.get_object()
                     if not hasattr(annotation, "get"):
                         continue
@@ -149,17 +164,26 @@ def extract_text(data: bytes, mime_type: str) -> str:
                     if not (parts.scheme in {"http", "https"} and parts.hostname and not parts.username and not parts.password and len(uri) <= 2048):
                         continue
                     host = parts.hostname.lower()
+                    if host in _IGNORED_LINK_HOSTS:
+                        continue
                     path_parts = [p for p in parts.path.split("/") if p]
+                    if "linkedin.com" in host and path_parts and path_parts[0].lower() == "company":
+                        continue
+                    if host in {"github.com", "www.github.com"} and len(path_parts) >= 2:
+                        continue
                     is_personal_profile = (
                         ("linkedin.com" in host and len(path_parts) >= 2 and path_parts[0].lower() == "in")
                         or (host in {"github.com", "www.github.com"} and len(path_parts) == 1)
                     )
-                    # General portfolio/website links must sit in the top header;
-                    # explicit personal LinkedIn/GitHub profile links may sit in
-                    # left/right sidebars anywhere on page 1.
+                    # Accept personal LinkedIn/GitHub links on any page; keep
+                    # general portfolio/website links restricted to the top
+                    # header above the first section heading so employer links
+                    # inside the experience body are not mistaken for portfolios.
                     box = page.mediabox
                     in_top_header = (
-                        all(math.isfinite(v) for v in (x0, y0, x1, y1))
+                        index == 0
+                        and not page.get("/Rotate", 0)
+                        and all(math.isfinite(v) for v in (x0, y0, x1, y1))
                         and float(box.left) <= x0 < x1 <= float(box.right)
                         and float(box.bottom) + float(box.height) * 0.75 <= y0 < y1 <= float(box.top)
                         and float(box.top) - y0 < section_top

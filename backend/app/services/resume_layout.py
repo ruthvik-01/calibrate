@@ -1,9 +1,23 @@
 """Read positional text in section-backed columns, without a resume template."""
-from app.services.resume_parser import _BULLET_PREFIX, _section_for
+import re
+from app.services.resume_parser import _BULLET_PREFIX, _EMAIL, _PHONE, _URL, _YEAR_ONLY, _section_for
+
+_ONLY_DATE_LINE = re.compile(
+    r"^[\s\-–—|/.,]*(?:(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?\s*)?(?:(?:19|20)\d{2}|\d{1,2}[./-](?:19|20)\d{2}|present|current|now|ongoing|to|till\s+date|date)+[\s\-–—|/.,]*(?:present|current|now|ongoing|(?:19|20)\d{2})?[\s\-–—|/.,]*$",
+    re.I,
+)
+
+
+def _has_contact_hint(lines):
+    for item in lines:
+        t = item["text"]
+        if _EMAIL.search(t) or _URL.search(t) or _PHONE.search(t):
+            return True
+    return False
 
 
 def ordered_text(page, fallback):
-    words = page.extract_words(x_tolerance=1, y_tolerance=3, keep_blank_chars=False)
+    words = page.extract_words(x_tolerance=2, y_tolerance=3, keep_blank_chars=False)
     if not words:
         return fallback
     rows = []
@@ -52,12 +66,33 @@ def ordered_text(page, fallback):
             cut = (left_edge + right_edge) / 2
             left = [v for v in items if v["x1"] <= cut]
             right = [v for v in items if v["x0"] >= cut]
-            # A right-aligned date is not a second column. Both sides must
-            # contain independent section headings and source body lines.
-            if len(left) < 2 or len(right) < 2 or not all(any(_section_for(v["text"]) for v in side) for side in (left, right)):
+            # A right-aligned date is not a second column. Require at least one
+            # side to have a section heading, and the other side to have a
+            # section heading, contact info, or >= 4 distinct lines; also ensure
+            # the right side is not solely dates.
+            if len(left) < 2 or len(right) < 2:
+                continue
+            left_has_sec = any(_section_for(v["text"]) for v in left)
+            right_has_sec = any(_section_for(v["text"]) for v in right)
+            if not (left_has_sec or right_has_sec):
+                continue
+            if not (left_has_sec and right_has_sec):
+                if len(left) < 3 or len(right) < 3:
+                    continue
+                other = right if left_has_sec else left
+                if not (_has_contact_hint(other) or len(other) >= 4):
+                    continue
+            right_non_date = [
+                v for v in right
+                if _section_for(v["text"]) or (not _ONLY_DATE_LINE.match(v["text"].strip()) and len(v["text"].split()) >= 2)
+            ]
+            if len(right_non_date) < 2:
                 continue
             crossing = [v for v in items if v["x0"] < cut < v["x1"]]
-            candidates.append((len(left) + len(right) - 3 * len(crossing), cut))
+            score = len(left) + len(right) - 3 * len(crossing)
+            if not (left_has_sec and right_has_sec) and len(crossing) > 2 and score <= 4:
+                continue
+            candidates.append((score, cut))
         if not candidates:
             # Merge aligned segments (e.g. institution and date) back into rows.
             merged = []

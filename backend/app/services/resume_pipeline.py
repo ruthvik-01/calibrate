@@ -32,7 +32,7 @@ logger = logging.getLogger(__name__)
 
 # Bump when the parsing rules change. DATA_PIPELINE.md section 5 reprocesses on
 # a parser-version change even when the file bytes are identical.
-PARSER_VERSION = "rules-v7-universal-pdf"
+PARSER_VERSION = "rules-v8-universal-pdf"
 
 _SCALAR_FIELDS = ("full_name", "contact_email", "summary", "certifications", "achievements", "phone", "location", "linkedin_url", "github_url", "portfolio_url")
 
@@ -130,6 +130,12 @@ async def ingest_resume(
         if name in user_edited:
             continue
         setattr(profile, name, getattr(parsed, name))
+    if "full_name" not in user_edited and parsed.full_name:
+        parts = parsed.full_name.strip().split(None, 1)
+        if "first_name" not in user_edited and parts:
+            profile.first_name = parts[0]
+        if "last_name" not in user_edited and len(parts) > 1:
+            profile.last_name = parts[1]
 
     # Never derived from a resume: these are collected explicitly, because
     # inferring them from a document would be fabricating a legal declaration.

@@ -39,6 +39,7 @@ SECTION_ALIASES: dict[str, set[str]] = {
         "positions held",
         "internship", "internships", "internship experience",
         "work & internship experience", "experience & internships", "work and internship experience",
+        "work & projects", "experience summary",
     },
     "education": {
         "education", "academics", "academic background", "qualifications",
@@ -51,11 +52,13 @@ SECTION_ALIASES: dict[str, set[str]] = {
         "core competencies",
         "technologies",
         "technical proficiencies",
+        "technical proficiency",
         "skills & tools", "skills and tools",
         "technical expertise", "core skills", "key skills",
         "tools & technologies", "tools and technologies",
         "programming languages", "tech stack", "competencies",
         "skills & technologies", "skills and technologies",
+        "areas of expertise", "software & tools", "frameworks & tools",
     },
     "projects": {
         "projects", "personal projects", "selected projects", "side projects",
@@ -74,8 +77,13 @@ SECTION_ALIASES: dict[str, set[str]] = {
         "awards and achievements", "awards & honors", "honors & awards",
         "honours & awards", "accomplishments", "key achievements",
         "recognition", "honors and awards",
+        "honors & achievements", "awards & recognition",
     },
-    "other": {"interests", "languages", "references", "publications"},
+    "other": {
+        "interests", "languages", "references", "publications", "patents",
+        "leadership", "leadership & activities", "extracurricular",
+        "extracurricular activities", "volunteering", "volunteer experience",
+    },
 }
 
 _ALIAS_TO_SECTION = {
@@ -99,14 +107,21 @@ _TITLE_KEYWORDS = frozenset(
         "instructor", "mentor", "executive", "head", "vp", "cto", "ceo",
         "co-founder", "cofounder", "partner", "staff", "principal",
         "programmer", "qa", "tester", "scrum",
+        "product", "project", "program", "data", "ml", "ai", "cloud", "security",
+        "frontend", "backend", "fullstack", "full-stack", "mobile", "ios", "android",
+        "systems", "solutions", "operations", "support", "sales", "marketing",
+        "recruiter", "accountant", "writer", "editor", "apprentice", "graduate",
+        "professor", "teacher",
     }
 )
 _DEGREE_KEYWORDS = frozenset(
     {
         "b.tech", "btech", "b.e", "be", "b.sc", "bsc", "b.s", "bs", "b.a", "ba",
-        "b.com", "bcom", "bca", "bba", "b.eng", "bachelor", "bachelors",
+        "b.com", "bcom", "bca", "bba", "b.eng", "b.des", "b.arch", "b.pharm",
+        "bachelor", "bachelors",
         "m.tech", "mtech", "m.sc", "msc", "m.s", "ms", "m.a", "ma", "m.e", "me",
-        "mca", "mba", "pgdm", "m.eng", "master", "masters", "phd", "doctorate",
+        "mca", "mba", "pgdm", "m.eng", "m.des", "master", "masters", "phd", "doctorate",
+        "ll.b", "j.d", "m.d", "a.s", "a.a", "associate",
         "diploma", "associate degree", "high school", "higher secondary", "hsc", "ssc",
     }
 )
@@ -286,7 +301,7 @@ def _parse_skills(lines: list[str]) -> list[str]:
         else:
             grouped.append(line); categorized = False
     for line in grouped:
-        protected = re.sub(r"\bci/cd\b", lambda m: m.group().replace("/", "\x01"), line, flags=re.I)
+        protected = re.sub(r"\b(?:ci/cd|ui/ux|tcp/ip|pl/sql)\b", lambda m: m.group().replace("/", "\x01"), line, flags=re.I)
         protected = re.sub(r"\([^)]*\)", lambda m: m.group().replace(",", "\x02").replace(";", "\x03").replace("/", "\x01"), protected)
         for token in _SKILL_SEPARATORS.split(protected):
             token = token.replace("\x01", "/").replace("\x02", ",").replace("\x03", ";")
@@ -317,6 +332,14 @@ def _split_header_line(line: str) -> tuple[str | None, str | None]:
     parts = [part for part in parts if part]
     if len(parts) < 2:
         parts = [part.strip(" .-–—|\ufffd") for part in re.split(r"\s*,\s*", without_dates) if part.strip(" .-–—|\ufffd")]
+    if len(parts) > 2:
+        filtered = [
+            part for part in parts
+            if not _looks_like_location(part)
+            and part.lower() not in {"remote", "hybrid", "on-site", "onsite"}
+        ]
+        if len(filtered) == 2:
+            parts = filtered
     if len(parts) != 2:
         return None, None
 
@@ -379,7 +402,7 @@ def _parse_experiences(lines: list[str]) -> list[ParsedExperience]:
 
 def _parse_educations(lines: list[str]) -> list[ParsedEducation]:
     educations: list[ParsedEducation] = []
-    degree_header = re.compile(r"^(?:b\.?\s*(?:tech|sc|e|a|com)\b|m\.?\s*(?:tech|sc|a|e)\b|b\.?\s*s\.?\b|m\.?\s*s\.?\b|bca\b|mca\b|bba\b|pgdm\b|mba\b|ph\.?d\b|bachelor\w*\b|master\w*\b|doctorate\b|diploma\b|(?:higher\s+|senior\s+)?secondary\b|high school\b|hsc\b|ssc\b|class\s+(?:xii|x)\b)", re.I)
+    degree_header = re.compile(r"^(?:b\.?\s*(?:tech|sc|e|a|com|des|arch|pharm)\b|m\.?\s*(?:tech|sc|a|e|des|d)\b|b\.?\s*s\.?\b|m\.?\s*s\.?\b|a\.?\s*[sa]\.?\b|ll\.?b\.?\b|j\.?d\.?\b|bca\b|mca\b|bba\b|pgdm\b|mba\b|ph\.?d\b|bachelor\w*\b|master\w*\b|associate\b|doctorate\b|diploma\b|(?:higher\s+|senior\s+)?secondary\b|high school\b|hsc\b|ssc\b|class\s+(?:xii|x)\b)", re.I)
     entries, current = [], []
     if any(degree_header.match(_strip_bullet(line)) for line in lines):
         has_degree = False
@@ -407,16 +430,30 @@ def _parse_educations(lines: list[str]) -> list[ParsedEducation]:
         degree_line = _MONTH_YEAR.sub("", degree_line)
         degree_line = _ISO_YEAR_MONTH.sub("", degree_line)
         degree_line = _NUMERIC_MONTH_YEAR.sub("", degree_line)
-        degree_line = _YEAR_ONLY.sub("", degree_line).strip(" .-–—|")
+        degree_line = _YEAR_ONLY.sub("", degree_line)
+        degree_line = re.sub(r"\(\s*(?:c?gpa|percentage|grade|score)\s*:?\s*[^)]*\)", "", degree_line, flags=re.I)
+        degree_line = re.sub(r"\b(?:c?gpa|percentage)\s*:?\s*[\d./%]+(?:\s*/\s*[\d.]+)?", "", degree_line, flags=re.I)
+        degree_line = degree_line.strip(" .-–—|")
         degree = next(
             (part.strip() for part in re.split(r"\s*[|,–—]\s*", degree_line)
              if _DEGREE_KEYWORDS & {t.rstrip(".") for t in re.findall(r"[a-z.]+", part.lower())}),
             None,
         )
+        inline_field = None
         if degree:
             # "B.Tech in Computer Science" -> the field is reported separately,
             # so the degree should not repeat it.
-            degree = re.split(r"\s+in\s+", degree, maxsplit=1, flags=re.IGNORECASE)[0].strip()
+            degree_split = re.split(r"\s+in\s+", degree, maxsplit=1, flags=re.IGNORECASE)
+            degree = degree_split[0].strip()
+            if len(degree_split) == 1:
+                m_dir = re.match(
+                    r"^((?:b|m|a)\.?\s*(?:tech|sc|e|a|s|com|des|arch|pharm|d)(?:\.|\b)|(?:bca|mca|bba|pgdm|mba|ph\.?d|ll\.?b|j\.?d)(?:\.|\b))\s+([A-Za-z][A-Za-z &/+-]{2,80})$",
+                    degree,
+                    re.I,
+                )
+                if m_dir and not _INSTITUTION_KEYWORDS & set(re.findall(r"[a-z]+", m_dir.group(2).lower())):
+                    degree = m_dir.group(1).strip()
+                    inline_field = m_dir.group(2).strip(" .,-")
         school = re.match(r"(?i)^((?:Senior\s+)?Secondary\s*\([^)]*\)|High School)", degree_line)
         if school: degree = school.group(1)
         institution = next((part.strip() for line in block for part in re.split(r"\s*[|,–—]\s*", line)
@@ -427,7 +464,7 @@ def _parse_educations(lines: list[str]) -> list[ParsedEducation]:
             institution = _NUMERIC_MONTH_YEAR.sub("", institution)
             institution = _YEAR_ONLY.sub("", institution).strip(" .-–—|")
         field_match = re.search(r"\bin\s+([^|,]{2,100})", degree_line, re.I)
-        field_name = field_match.group(1).strip().rstrip(".") if field_match else None
+        field_name = field_match.group(1).strip().rstrip(".") if field_match else inline_field
         if not field_name and degree:
             header_parts = re.split(r"\s*[,|]\s*", degree_line)
             if len(header_parts) > 1 and not school and not _INSTITUTION_KEYWORDS & set(re.findall(r"[a-z]+", header_parts[1].lower())):
@@ -518,37 +555,61 @@ def _looks_like_location(segment: str) -> bool:
     """`San Francisco, CA` yes; a job title or an email line no.
 
     Requiring a comma keeps this from claiming a bare word that could be
-    anything. A location written without one is left null rather than guessed.
+    anything. Allows trailing US ZIP / ZIP+4 or 6-digit Indian PIN codes.
     """
     if not segment or len(segment) > 60 or "," not in segment:
         return False
     if _EMAIL.search(segment) or _URL.search(segment) or "@" in segment:
         return False
-    if re.search(r"\d", segment):
+    without_zip = re.sub(r"\s+\b(?:\d{5}(?:-\d{4})?|\d{6})\b\s*$", "", segment).strip()
+    if re.search(r"\d", without_zip):
         return False
-    return 1 < len(segment.split()) <= 5
+    return 1 < len(without_zip.split()) <= 5
 
 
 def _extract_contact(header_lines: list[str], text: str) -> dict[str, str | None]:
-    header = "\n".join(header_lines)
-    urls = [url if re.match(r"https?://", url, re.I) else "https://" + url for url in dict.fromkeys(_URL.findall(header) + _BARE_URL.findall(header))]
-    linkedin = next((url for url in urls if re.match(r"https?://(?:www\.)?linkedin\.com/in/[^/\s]+", url, re.I)), None)
-    if linkedin is None:
-        short = next((re.fullmatch(r"https?://(?:www\.)?linkedin\.com/([\w-]+)/?", url, re.I) for url in urls
-            if re.fullmatch(r"https?://(?:www\.)?linkedin\.com/([\w-]+)/?", url, re.I)), None)
-        handle = re.search(r"^\s*LinkedIn\s*:\s*@?([\w-]+)\s*$", header, re.I | re.M)
-        username = short.group(1) if short else handle.group(1) if handle else None
-        if username and username.casefold() not in {"in", "company", "jobs", "feed", "school", "learning"}:
-            linkedin = "https://www.linkedin.com/in/" + username
-    github = next((url for url in urls if "github.com" in url.lower()), None)
-    if github is None:
-        gh_handle = re.search(r"^\s*GitHub\s*:\s*@?([\w-]+)\s*$", header, re.I | re.M)
+    def _scan_urls(source: str) -> list[str]:
+        raw = [u.rstrip(".,;)") for u in dict.fromkeys(_URL.findall(source) + _BARE_URL.findall(source))]
+        return [url if re.match(r"https?://", url, re.I) else "https://" + url for url in raw if url]
+
+    def _find_linkedin(urls: list[str], source: str) -> str | None:
+        found = next((url for url in urls if re.match(r"https?://(?:www\.)?linkedin\.com/in/[^/\s]+", url, re.I)), None)
+        if found is None:
+            short = next((re.fullmatch(r"https?://(?:www\.)?linkedin\.com/([\w-]+)/?", url, re.I) for url in urls
+                if re.fullmatch(r"https?://(?:www\.)?linkedin\.com/([\w-]+)/?", url, re.I)), None)
+            handle = re.search(r"^\s*LinkedIn\s*:\s*@?([\w-]+)\s*$", source, re.I | re.M)
+            username = short.group(1) if short else handle.group(1) if handle else None
+            if username and username.casefold() not in {"in", "company", "jobs", "feed", "school", "learning"}:
+                found = "https://www.linkedin.com/in/" + username
+        return found
+
+    def _find_github(urls: list[str], source: str) -> str | None:
+        profile_gh = next(
+            (url for url in urls if re.match(r"https?://(?:www\.)?github\.com/[^/\s]+/?$", url, re.I)),
+            None,
+        )
+        if profile_gh:
+            return profile_gh
+        gh_handle = re.search(r"^\s*GitHub\s*:\s*@?([\w-]+)\s*$", source, re.I | re.M)
         if gh_handle:
-            github = "https://github.com/" + gh_handle.group(1)
+            return "https://github.com/" + gh_handle.group(1)
+        return next((url for url in urls if "github.com" in url.lower()), None)
+
+    header = "\n".join(header_lines)
+    header_urls = _scan_urls(header)
+    full_urls = _scan_urls(text)
+
+    linkedin = _find_linkedin(header_urls, header) or _find_linkedin(full_urls, text)
+    github = _find_github(header_urls, header) or _find_github(full_urls, text)
+
     contact_source = re.sub(r"\(cid:\d+\)", "", _EMAIL.sub("", _URL.sub("", _BARE_URL.sub("", header))))
     phone_match = next((match for match in _PHONE.finditer(contact_source)
         if 8 <= len(re.sub(r"\D", "", match.group())) <= 15), None)
-    email_match = _EMAIL.search(header)
+    if phone_match is None:
+        full_contact_source = re.sub(r"\(cid:\d+\)", "", _EMAIL.sub("", _URL.sub("", _BARE_URL.sub("", text))))
+        phone_match = next((match for match in _PHONE.finditer(full_contact_source)
+            if 8 <= len(re.sub(r"\D", "", match.group())) <= 15), None)
+    email_match = _EMAIL.search(header) or _EMAIL.search(text)
 
     # Contact details are usually packed onto one line, so the location is
     # looked for in the pieces rather than in the whole line.
@@ -574,6 +635,17 @@ def _extract_contact(header_lines: list[str], text: str) -> dict[str, str | None
         # Explicit marker supplied by some icon-font resumes, not a bare name.
         location = next((segment[1:].strip() for segment in segments if segment.startswith("+ ")
             and not re.search(r"\d|@|https?://", segment) and 1 < len(segment.split()) <= 6), None)
+    if location is None:
+        loc_match = re.search(r"(?:^|\n)\s*(?:Location|Address)\s*:\s*([^\n|]{2,60})", text, re.I)
+        if loc_match:
+            cand = loc_match.group(1).strip()
+            if not _EMAIL.search(cand) and not _URL.search(cand):
+                location = cand
+
+    portfolio = next(
+        (url for url in header_urls if "linkedin.com" not in url.lower() and "github.com" not in url.lower()),
+        None,
+    )
 
     return {
         "contact_email": email_match.group(0).strip() if email_match else None,
@@ -581,33 +653,34 @@ def _extract_contact(header_lines: list[str], text: str) -> dict[str, str | None
         "location": location,
         "linkedin_url": linkedin,
         "github_url": github,
-        "portfolio_url": next(
-            (
-                url
-                for url in urls
-                if "linkedin.com" not in url.lower() and "github.com" not in url.lower()
-            ),
-            None,
-        ),
+        "portfolio_url": portfolio,
     }
 
 
 def _extract_name(header_lines: list[str]) -> str | None:
-    for line in header_lines:
-        candidate = _strip_bullet(line)
+    def _is_valid_name(candidate: str) -> bool:
         if not candidate or _EMAIL.search(candidate) or _URL.search(candidate):
-            continue
+            return False
+        if _looks_like_location(candidate) or _PHONE.fullmatch(candidate):
+            return False
         lowered = candidate.lower()
         if lowered in _NAME_STOPWORDS or _section_for(candidate) is not None:
-            continue
+            return False
         words = candidate.split()
-        # A name line is short, has no digits, and is not a sentence.
-        if (
+        return (
             1 < len(words) <= _MAX_NAME_WORDS
             and not any(char.isdigit() for char in candidate)
             and all(re.sub(r"[.,'’\-]", "", part).isalpha() for part in words)
-        ):
+        )
+
+    for line in header_lines:
+        candidate = _strip_bullet(line)
+        if _is_valid_name(candidate):
             return candidate
+        if any(sep in candidate for sep in ("|", "–", "—", "•")):
+            first_seg = re.split(r"\s*[|–—•]\s*", candidate, maxsplit=1)[0].strip()
+            if _is_valid_name(first_seg):
+                return first_seg
     return None
 
 
